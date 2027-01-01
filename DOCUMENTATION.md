@@ -472,13 +472,18 @@ iPhone apps.
   be told apart from a player bug.
 * ⏪ **Rewind a live stream (DVR)** — when the channel archives its broadcasts,
   the progress bar covers the *whole* stream, not just the rewindable window.
-  Scrub past that window and the recording takes over at that exact moment.
+  Scrub past that window and the recording takes over at that moment.
   A **Back to live** button brings you back, and so does dragging to the very
   end of the bar. 🧪 Dragging all the way to the left (0:00) now opens the
   recording at its very start: the live jumped back to its edge instead, since
   the start of the rewindable window slides away every 2 seconds. Rewinding
   inside a live without a recording stops 8 seconds after the start of the
-  window, for the same reason.
+  window, for the same reason. 🧪 While the recording loads, the last picture of the
+  live stays on screen (no more black screen), the bar stays on the moment you
+  picked instead of jumping to 0:00, and a spinner shows if it takes a moment.
+  Dragging the bar lands on the nearest picture, up to 4 seconds before the
+  moment picked on long videos, which makes it faster; a jump that misses is
+  tried again.
 * ⚡ **Low latency mode** — stays as close to the live edge as the connection
   allows, but never under 4 seconds behind (closer, playback stalls): the
   target follows how long Twitch takes to publish each segment, and skipping

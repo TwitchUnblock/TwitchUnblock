@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreVideo
 import QuartzCore
+import VideoToolbox
 
 /// Size the surface from the frame actually on screen. HLS decoder/format
 /// changes during a GAP must not reshape the last clean frame still displayed.
@@ -26,7 +27,14 @@ final class PlayerLayerGeometry {
     /// Appelé (fil principal) quand `hasBands` change.
     var onBandsChange: ((Bool) -> Void)?
 
-    init(layer: AVPlayerLayer) { self.layer = layer }
+    let held = CALayer()
+    var keepHeld = false
+    private var lastFrame: CVPixelBuffer?
+
+    init(layer: AVPlayerLayer) {
+        self.layer = layer
+        held.actions = ["contents": NSNull()]
+    }
 
     deinit { stopObserving() }
 
@@ -37,11 +45,7 @@ final class PlayerLayerGeometry {
         layer.player = player
         observeItem(player.currentItem)
         itemObserver = player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.observeItem(self.player?.currentItem)
-                self.refresh()
-            }
+            if Thread.isMainThread { self?.refresh() } else { DispatchQueue.main.async { self?.refresh() } }
         }
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
                                                   queue: .main) { [weak self] _ in self?.refresh() }
@@ -64,6 +68,8 @@ final class PlayerLayerGeometry {
         item = nil
         output = nil
         displaySize = nil
+        lastFrame = nil
+        held.contents = nil
         player = nil
     }
 
@@ -72,6 +78,12 @@ final class PlayerLayerGeometry {
         if let old = self.item, let output { old.remove(output) }
         self.item = item
         displaySize = nil
+        if item == nil { held.contents = nil } else if let lastFrame {
+            var image: CGImage?
+            VTCreateCGImageFromCVPixelBuffer(lastFrame, options: nil, imageOut: &image)
+            held.contents = image
+        }
+        lastFrame = nil
         presentationObserver = item?.observe(\.presentationSize, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.refreshSoon() }
         }
@@ -103,15 +115,20 @@ final class PlayerLayerGeometry {
         if let player, let output,
            output.hasNewPixelBuffer(forItemTime: player.currentTime()),
            let buffer = output.copyPixelBuffer(forItemTime: player.currentTime(), itemTimeForDisplay: nil) {
+            lastFrame = buffer
             let size = CVImageBufferGetDisplaySize(buffer)
             if size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 {
                 displaySize = size
             }
         }
+        if !keepHeld, (displaySize != nil && layer.isReadyForDisplay)
+            || (player?.timeControlStatus == .playing && item?.status == .readyToPlay && item?.presentationSize == .zero) { held.contents = nil }
         guard bounds.width > 0, bounds.height > 0 else { return }
         var bands = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        held.frame = bounds
+        held.contentsGravity = fill ? .resizeAspectFill : .resizeAspect
         if let size = displaySize {
             let x = bounds.width / size.width, y = bounds.height / size.height
             let scale = fill ? max(x, y) : min(x, y)
