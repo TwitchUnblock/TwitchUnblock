@@ -291,6 +291,7 @@ let kRussianStrings: [String: String] = [
     "credits_contrib_ar": "Перевод на арабский",
     "credits_contrib_swipe": "Более отзывчивый свайп вниз в плеере",
     "credits_contrib_ads": "Фильтрация рекламы в трансляциях",
+    "credits_contrib_seek": "Более плавная перемотка в плеере",
     "update_title": "Доступно обновление",
     "update_msg": "Вышла версия {v} (у вас {c}). Обновите приложение через Feather, SideStore или AltStore.",
     "update_whats_new": "Вот что изменилось с вашей версии:",

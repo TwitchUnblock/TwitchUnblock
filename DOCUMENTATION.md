@@ -2338,6 +2338,7 @@ Settings → About):
 * [ipapplus](https://github.com/ipapplus) — Arabic translation (🧪)
 * [dwojc6](https://github.com/dwojc6) — more responsive swipe-down on the player
 * [ihavenoface](https://github.com/ihavenoface) — ad filtering on lives
+* [686udjie](https://github.com/686udjie) — smoother rewinding in the player (🧪)
 
 All contributors on GitHub:
 https://github.com/TwitchUnblock/TwitchUnblock/graphs/contributors

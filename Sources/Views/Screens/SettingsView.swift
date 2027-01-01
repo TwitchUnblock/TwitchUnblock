@@ -3094,6 +3094,7 @@ struct Contributor: Identifiable, Sendable {
         Contributor(login: "ipapplus", contributionKey: "credits_contrib_ar"),
         Contributor(login: "dwojc6", contributionKey: "credits_contrib_swipe"),
         Contributor(login: "ihavenoface", contributionKey: "credits_contrib_ads"),
+        Contributor(login: "686udjie", contributionKey: "credits_contrib_seek"),
     ]
 }
 

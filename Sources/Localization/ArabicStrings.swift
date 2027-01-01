@@ -332,6 +332,7 @@ let kArabicStrings: [String: String] = [
     "credits_contrib_ar": "الترجمة العربية",
     "credits_contrib_swipe": "تحسين استجابة السحب لأسفل في المشغل",
     "credits_contrib_ads": "تصفية الإعلانات في عمليات البث المباشر",
+    "credits_contrib_seek": "ترجيع أكثر سلاسة في المشغل",
     "update_title": "يتوفر تحديث",
     "update_msg": "يتوفر الإصدار {v} (الإصدار الحالي لديك هو {c}). حدث التطبيق من Feather أو SideStore أو AltStore.",
     "update_whats_new": "ما الجديد منذ الإصدار الحالي:",
