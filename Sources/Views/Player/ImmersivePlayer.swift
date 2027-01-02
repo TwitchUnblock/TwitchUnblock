@@ -54,13 +54,15 @@ final class PlayerLayerUIView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         layer.addSublayer(playerLayer)
+        layer.addSublayer(geometry.held)
         clipsToBounds = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(player: AVPlayer, fill: Bool) {
+    func configure(player: AVPlayer, fill: Bool, holdFrame: Bool) {
         self.fill = fill
+        geometry.keepHeld = holdFrame
         geometry.setPlayer(player)
         geometry.layout(in: bounds, fill: fill)
     }
@@ -104,11 +106,13 @@ struct PlayerLayerView: UIViewRepresentable {
     /// noires, au prix du haut et du bas de l'image. Du 16:9 dans un écran de
     /// téléphone en paysage (≈2.16) ne peut pas faire les deux.
     var fill: Bool = false
+    /// Garde la dernière image de la source précédente (saut en cours).
+    var holdFrame: Bool = false
     var onLayer: ((AVPlayerLayer) -> Void)? = nil
 
     func makeUIView(context: Context) -> PlayerLayerUIView {
         let v = PlayerLayerUIView()
-        v.configure(player: player, fill: fill)
+        v.configure(player: player, fill: fill, holdFrame: holdFrame)
         v.backgroundColor = .black
         // Surface d'affichage seulement : les gestes du lecteur sont ceux de
         // SwiftUI, autour d'elle. Sous iOS 16, une fois le lecteur réduit
@@ -120,7 +124,7 @@ struct PlayerLayerView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PlayerLayerUIView, context: Context) {
-        uiView.configure(player: player, fill: fill)
+        uiView.configure(player: player, fill: fill, holdFrame: holdFrame)
     }
 
     static func dismantleUIView(_ uiView: PlayerLayerUIView, coordinator: ()) {
@@ -136,6 +140,7 @@ struct PlayerLayerView: UIViewRepresentable {
 private struct ZoomedVideoSurface: View {
     let player: AVPlayer
     let fill: Bool
+    let holdFrame: Bool
     let zoom: CGFloat
     let pan: CGSize
     let pinch: PinchFocus
@@ -145,7 +150,7 @@ private struct ZoomedVideoSurface: View {
 
     var body: some View {
         GeometryReader { geo in
-            PlayerLayerView(player: player, fill: fill, onLayer: onLayer)
+            PlayerLayerView(player: player, fill: fill, holdFrame: holdFrame, onLayer: onLayer)
                 .scaleEffect(zoom)
                 .offset(pan)
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -261,6 +266,10 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
     /// pas encore chargée, la recherche part à la poubelle et la lecture
     /// démarre au début.
     private var pendingSeek: Double?
+    private var pendingSlack: Double = 0
+    @Published private(set) var seekTarget: Double? { didSet { updateBuffering() } }
+    private var seekID = 0
+    @Published private(set) var buffering = false
     /// Élément créé par `load` : celui auquel s'applique la position en attente.
     private weak var loadedItem: AVPlayerItem?
     /// La position en attente vient de la progression enregistrée (ouverture,
@@ -395,6 +404,7 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
                 // Pause ou attente : la vitesse tenue ne se mesure que sur
                 // une lecture continue.
                 if p.timeControlStatus != .playing { self.rateProbe.reset() }
+                self.updateBuffering()
                 switch p.timeControlStatus {
                 case .paused where self.isPlaying:   self.isPlaying = false
                 case .playing where !self.isPlaying: self.isPlaying = true
@@ -570,7 +580,8 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
     /// est l'endroit voulu (instant visé, autre qualité, relance), appliqué
     /// même sous 5 s — un enregistrement en cours partait sinon de son bord.
     func load(url: URL, seek: Double = 0, isLive: Bool? = nil,
-              resume: Bool = false, behind: Double? = nil, exact: Bool = false) {
+              resume: Bool = false, behind: Double? = nil, exact: Bool = false,
+              slack: Double = 0) {
         if let isLive { self.isLive = isLive }
         // Autre chargement que le son seul : plus de retour prévu à l'image
         // d'avant (autre qualité, source, contenu).
@@ -617,6 +628,10 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
         } else {
             pendingSeek = exact && !self.isLive ? max(0, seek) : nil
         }
+        pendingSlack = slack
+        seekID += 1
+        seekTarget = pendingSeek
+        if let pendingSeek { position = pendingSeek }
         pendingIsResume = resume
         pendingBehind = self.isLive ? behind : nil
         observeStatus(item)
@@ -683,6 +698,7 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
         if pendingIsResume, length.isFinite, length > 0, target > length - 30 {
             logger.info("LECTEUR", "VOD déjà vue jusqu'au bout", "reprise au début")
             position = 0
+            seekTarget = nil
             return
         }
         var t = target
@@ -691,9 +707,43 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
             t = max(range.start.seconds,
                     min((range.start + range.duration).seconds, t))
         }
-        player.seek(to: CMTime(seconds: t, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
-        position = t
+        jump(to: t, slack: pendingSlack)
+    }
+
+    private func jump(to target: Double, slack: Double, retries: Int = 2) {
+        seekID += 1
+        let id = seekID
+        seekTarget = target
+        position = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: CMTime(seconds: slack, preferredTimescale: 600),
+                    toleranceAfter: .zero) { [weak self] done in
+            DispatchQueue.main.async {
+                guard let self, id == self.seekID else { return }
+                let at = self.player.currentTime().seconds
+                // PiP
+                if retries > 0, !self.isLive, !self.pipActive, !done || abs(at - target) > slack + 3 {
+                    logger.warn("LECTEUR", "Déplacement manqué : nouvel essai", String(format: "visé %.0f s, lu %.0f s", target, at))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        if id == self.seekID { self.jump(to: target, slack: slack, retries: retries - 1) }
+                    }
+                    return
+                }
+                if at.isFinite { self.position = at }
+                self.seekTarget = nil
+            }
+        }
+    }
+
+    private func updateBuffering() {
+        guard waiting else { if buffering { buffering = false }; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            if let self, self.waiting, !self.buffering { self.buffering = true }
+        }
+    }
+    private var waiting: Bool {
+        !failed && (seekTarget != nil || player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+            && player.currentItem.flatMap { AdBreakMonitor.monitor(of: $0) }?.waitingForAds != true
     }
 
     /// Élément en échec. Un direct se relit seul, deux fois au plus par
@@ -796,6 +846,8 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
     private func showFailure(_ reason: String) {
         logger.warn("LECTEUR", "Lecture interrompue", reason)
         failed = true
+        seekID += 1
+        seekTarget = nil
         isPlaying = false
         refreshNowPlaying(force: true)
         updateActivity()
@@ -829,11 +881,11 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
         updateWindow(item)
         // Élément remplacé sans nous (repli AirPlay) : la position en attente
         // ne s'y appliquera plus.
-        if pendingSeek != nil, item !== loadedItem { pendingSeek = nil }
+        if pendingSeek != nil, item !== loadedItem { pendingSeek = nil; seekTarget = nil }
         // Position en attente (ouverture, autre qualité) : l'élément lit
         // encore 0:00. La garder évite d'enregistrer 0 comme progression le
         // temps du chargement, et de faire sauter la barre au début.
-        if t.seconds.isFinite, pendingSeek == nil {
+        if t.seconds.isFinite, seekTarget == nil {
             position = t.seconds
             logger.mark("LECTEUR · minuterie : progression")
             onProgress(position)
@@ -850,7 +902,7 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
 
         // Latence : écart entre l'heure réelle et l'horodatage du segment lu.
         logger.mark("LECTEUR · minuterie : heure du segment (currentDate)")
-        currentDate = item.currentDate()
+        if seekTarget == nil { currentDate = item.currentDate() }
         let total = isLive ? currentDate.map { Date().timeIntervalSince($0) } : nil
         onLatency(total)
         // Délai mis par la chaîne : retard affiché moins distance au bord.
@@ -905,7 +957,7 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
         // reste laisse d'abord le flux démarrer (quelques secondes).
         latency.adjust(player: player, item: item, behind: endTime - position,
                        total: currentDate.map { Date().timeIntervalSince($0) },
-                       enabled: lowLatency && isLive && isPlaying && endTime > position,
+                       enabled: lowLatency && isLive && isPlaying && endTime > position && seekTarget == nil,
                        settled: Date().timeIntervalSince(lastCatchUp) > 4,
                        catchingUp: liveCatchUpActive)
     }
@@ -954,7 +1006,7 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
         updateActivity()
     }
 
-    func seek(to s: Double, exact: Bool = true) {
+    func seek(to s: Double, exact: Bool = true, loose: Bool = false) {
         guard endTime > startTime else { return }
         logger.step("LECTEUR", "Déplacement demandé", String(format: "%.1f s (fenêtre %.0f–%.0f s)", s, startTime, endTime))
         // Direct : jamais plus près du bord que le plancher du retard (4 s
@@ -963,10 +1015,8 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
         let clamped = max(startTime, min(max(startTime, ceiling), s))
         // Approché : on peut atterrir avant la position visée (début du
         // segment), jamais après — donc jamais plus près du bord que le plancher.
-        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600),
-                    toleranceBefore: exact ? .zero : .positiveInfinity,
-                    toleranceAfter:  .zero)
-        position = clamped
+        currentDate = currentDate?.addingTimeInterval(clamped - position)
+        jump(to: clamped, slack: !exact ? .infinity : loose ? min(4, (endTime - startTime) / 200) : 0)
         rateProbe.reset()
         // Recul voulu (barre, −10 s) : la tenue du direct ne doit pas le
         // défaire. Près du bord, elle reprend la main. Un rattrapage refusé
@@ -1381,6 +1431,7 @@ final class ImmersivePlayerModel: NSObject, ObservableObject {
         statusObs = nil
         timeControlObs = nil
         pendingSeek = nil
+        seekID += 1
         pendingBehind = nil
         // Lecteur fermé : une fin d'interruption ne doit plus le relancer.
         interruptions = nil
@@ -1787,6 +1838,7 @@ struct ImmersivePlayer: View {
     /// re-balayer. Le repère est donc figé à la prise, et le saut calculé
     /// dessus à la relâche.
     @State private var dragSpan: BroadcastSpan? = nil
+    @State private var dragEnded = Date.distantPast
     @State private var dragBounds: ClosedRange<Double>? = nil
     @State private var seekFlash: String? = nil
     /// Effacement prévu du bandeau fugace : un seul à la fois.
@@ -1797,7 +1849,7 @@ struct ImmersivePlayer: View {
     /// appliqué tel quel à l'enregistrement quand il arrive. Passé par la
     /// seule progression enregistrée, un instant proche du début était ignoré
     /// (sous 5 s) : l'enregistrement en cours partait de son bord, le présent.
-    @State private var archiveTarget: Double? = nil
+    @State private var archiveTarget: (at: Double, total: Double)? = nil
     /// Secondes cumulées des doubles-tapes rapprochés, pour afficher « +30 s »
     /// au troisième plutôt que trois fois « +10 s » sans savoir où l'on est.
     @State private var seekTotal: Double = 0
@@ -1967,6 +2019,10 @@ struct ImmersivePlayer: View {
     }
 
     private var broadcastSpan: BroadcastSpan? {
+        if let held = archiveTarget {
+            return BroadcastSpan(total: held.total, current: held.at, playhead: held.at,
+                                 windowStart: held.total, windowEnd: held.total)
+        }
         guard isLive, archiveAvailable, canScrub,
               let start = streamStartedAt,
               let now   = model.currentDate,
@@ -1985,6 +2041,14 @@ struct ImmersivePlayer: View {
         )
     }
 
+    /// iOS 26 : le curseur annonce aussi une fin avant le début du glissement
+    /// (la barre sautait à 0:00), et un début juste après la fin.
+    private func realDrag(_ editing: Bool) -> Bool {
+        if editing { return Date().timeIntervalSince(dragEnded) > 0.2 }
+        if dragging { dragEnded = Date() }
+        return dragging
+    }
+
     /// Rembobinage sur la barre complète : dans la fenêtre du flux on cherche
     /// normalement, avant elle on passe la main à l'enregistrement. Au bout de
     /// la barre (aimanté sur quelques secondes) : le direct, comme le bouton
@@ -1998,13 +2062,18 @@ struct ImmersivePlayer: View {
             // `span.playhead`, pas `model.position` : le repère est celui de la
             // prise du curseur. La lecture a continué pendant le glissement, et
             // s'appuyer sur la position courante décalait l'arrivée d'autant.
-            model.seek(to: span.playhead + (target - span.current))
+            model.seek(to: span.playhead + (target - span.current), loose: true)
         } else {
             logger.info("LECTEUR", "Rembobinage hors fenêtre DVR",
                         String(format: "→ %.0f s depuis le début", target))
-            archiveTarget = target
+            archiveTarget = (target, span.total)
             onSeekToArchive(target)
         }
+    }
+
+    private struct Source: Equatable {
+        let url: URL, contentID: String, isLive: Bool, savedTime: Double
+        static func == (a: Self, b: Self) -> Bool { a.url == b.url }
     }
 
     var body: some View {
@@ -2013,7 +2082,8 @@ struct ImmersivePlayer: View {
             // Rognée à sa propre boîte : agrandie, l'image débordait sinon sur
             // le chat en portrait. Cette boîte ignore déjà la zone sûre en
             // paysage (plus bas) : « remplir l'écran » n'y perd rien.
-            ZoomedVideoSurface(player: model.player, fill: croppingFill, zoom: zoom, pan: pan,
+            ZoomedVideoSurface(player: model.player, fill: croppingFill,
+                               holdFrame: model.seekTarget != nil, zoom: zoom, pan: pan,
                                pinch: pinch,
                                onLayer: { model.attachPiP(layer: $0) },
                                onSize: { size in
@@ -2076,6 +2146,12 @@ struct ImmersivePlayer: View {
             }
 
             if showControls { controls }
+
+            if model.buffering, seekFlash == nil, !swipeShown {
+                ProgressView().tint(.white).scaleEffect(1.4)
+                    .offset(x: centerShift, y: -controlsBottomInset / 2)
+                    .allowsHitTesting(false)
+            }
 
             // Volume ou luminosité réglés au doigt : l'indicateur, centré sur
             // la partie visible de l'image (à la place de ▶).
@@ -2171,7 +2247,8 @@ struct ImmersivePlayer: View {
         // barre — et le modèle continuait de se croire en direct.
         // Même contenu, autre qualité : la lecture reste où elle en est
         // (voir switchQuality).
-        .onChange(of: url) { newURL in
+        .onChange(of: Source(url: url, contentID: contentID, isLive: isLive, savedTime: savedTime)) { new in
+            let (newURL, contentID, isLive, savedTime) = (new.url, new.contentID, new.isLive, new.savedTime)
             if !contentID.isEmpty, contentID == shownContent, isLive == model.isLive {
                 model.switchQuality(to: newURL)
                 return
@@ -2180,15 +2257,17 @@ struct ImmersivePlayer: View {
             let wasLive = model.isLive
             if wasLive, !isLive, let target = archiveTarget {
                 // Instant visé sur la barre : même au tout début.
-                model.load(url: newURL, seek: target, isLive: false, exact: true)
+                model.load(url: newURL, seek: target.at, isLive: false, exact: true, slack: min(4, target.total / 200))
             } else {
                 model.load(url: newURL, seek: savedTime, isLive: isLive, resume: true)
             }
-            archiveTarget = nil
+            if isLive { archiveTarget = nil }
             // Bascule sur l'enregistrement : la vitesse retenue s'y applique.
             // Pas à un changement de qualité ou de source d'une VOD.
             if wasLive, !isLive, model.speed != 1 { flash(speedFlash) }
         }
+        .onChange(of: model.seekTarget) { if $0 == nil, !model.isLive { archiveTarget = nil } }
+        .onChange(of: archiveAvailable) { if $0 { archiveTarget = nil } }
         // La boîte change du tout au tout : on repart de l'image entière.
         .onChange(of: isLandscape) { _ in resetZoom() }
         // Réduction sous iOS 16 : les commandes partent sur-le-champ, sans
@@ -2468,6 +2547,7 @@ struct ImmersivePlayer: View {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 26, weight: .bold))
                         .foregroundColor(.white)
+                        .opacity(model.buffering ? 0 : 1)
                         .frame(width: 58, height: 58)
                         .tGlass(in: Circle(), fallback: Color.black.opacity(0.45), clear: true)
                 }
@@ -2599,6 +2679,7 @@ struct ImmersivePlayer: View {
                     ),
                     in: 0...max(span.total, 1),
                     onEditingChanged: { editing in
+                        guard realDrag(editing) else { return }
                         if editing {
                             dragSpan  = live
                             dragValue = live.current
@@ -2614,6 +2695,7 @@ struct ImmersivePlayer: View {
                     }
                 )
                 .tint(.tPrimary)
+                .allowsHitTesting(archiveTarget == nil)
                 // Le tronçon réellement accessible dans le flux est teinté :
                 // au-delà, c'est l'enregistrement qui prendra le relais, avec
                 // le temps de chargement que ça suppose.
@@ -2650,6 +2732,7 @@ struct ImmersivePlayer: View {
                     ),
                     in: bounds,
                     onEditingChanged: { editing in
+                        guard realDrag(editing) else { return }
                         if editing {
                             dragBounds = window
                             dragValue  = model.position
@@ -2658,7 +2741,7 @@ struct ImmersivePlayer: View {
                         } else {
                             dragging   = false
                             dragBounds = nil
-                            model.seek(to: dragValue)
+                            model.seek(to: dragValue, loose: true)
                             scheduleAutoHide()
                         }
                     }
@@ -2763,7 +2846,7 @@ struct ImmersivePlayer: View {
     /// profond.
     private func barStatus(_ level: Int) -> AnyView {
         AnyView(HStack(spacing: TSpace.md) {
-            if isLive {
+            if isLive, archiveTarget == nil {
                 // Au bord : point rouge et durée du live. En retard (pause,
                 // coupure, retour en arrière), un vrai bouton « Direct » avec
                 // le retard, qui ramène au bord — le point grisé d'avant
@@ -2811,7 +2894,7 @@ struct ImmersivePlayer: View {
                 // Pendant un glissement, l'instant visé plutôt que la
                 // position courante (en violet : ce n'est pas encore lu).
                 HStack(spacing: 0) {
-                    Text("\(timeLabel(dragging ? dragValue : model.position)) / \(timeLabel(model.endTime))")
+                    Text("\(timeLabel(dragging ? dragValue : archiveTarget?.at ?? model.position)) / \(timeLabel(archiveTarget?.total ?? model.endTime))")
                         .foregroundColor(dragging ? .tPurple : .white)
                     // Heure réelle de la diffusion à cet instant (archives).
                     if level == 0, let clock = clockLabel(dragging ? dragValue : model.position) {

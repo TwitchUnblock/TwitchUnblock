@@ -446,7 +446,7 @@ iPhone apps.
   be told apart from a player bug.
 * ⏪ **Rewind a live stream (DVR)** — when the channel archives its broadcasts,
   the progress bar covers the *whole* stream, not just the rewindable window.
-  Scrub past that window and the recording takes over at that exact moment.
+  Scrub past that window and the recording takes over at that moment.
   A **Back to live** button brings you back, and so does dragging to the very
   end of the bar.
 * ⚡ **Low latency mode** — stays as close to the live edge as the connection
