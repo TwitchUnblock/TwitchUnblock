@@ -7,15 +7,31 @@ struct SleepTimerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var timer = SleepTimerService.shared
     @State private var customMinutes = ""
+    /// Champ de la durée au choix ouvert (« Personnalisé… »).
+    @State private var showCustom = false
     @FocusState private var customFocused: Bool
 
     private let columns = [GridItem(.adaptive(minimum: 90), spacing: 10)]
 
-    /// Durée personnalisée valide (1 min → 12 h).
+    /// Durée personnalisée valide (1 min → 10 h).
     private var customValue: Int? {
-        guard let m = Int(customMinutes.filter(\.isNumber)), (1...720).contains(m) else { return nil }
+        guard let m = Int(customMinutes.filter(\.isNumber)), (1...SleepTimerService.maxMinutes).contains(m) else { return nil }
         return m
     }
+
+    /// Chiffres tapés hors des limites : dit sous le champ.
+    private var customOutOfRange: Bool {
+        !customMinutes.filter(\.isNumber).isEmpty && customValue == nil
+    }
+
+    /// Durée au choix en cours (pas une des durées proposées).
+    private var customRunning: Bool {
+        guard timer.isActive, let m = timer.chosenMinutes else { return false }
+        return !SleepTimerService.presets.contains(m)
+    }
+
+    /// Une des durées proposées en cours.
+    private var presetRunning: Bool { timer.isActive && !customRunning }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,54 +74,74 @@ struct SleepTimerSheet: View {
                         .padding(.top, 12)
                 }
 
+                // Durée en cours repérée (celle qui tourne reste visible) ;
+                // « Personnalisé… » ouvre le champ de la durée au choix.
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(SleepTimerService.presets, id: \.self) { m in
-                        Button { timer.start(minutes: m) } label: {
-                            Text(presetLabel(m))
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(.tText)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(Color.tSurface)
-                                .cornerRadius(10)
-                                .overlay(RoundedRectangle(cornerRadius: 10)
-                                    .stroke(Color.tBorder, lineWidth: 1))
+                        Button {
+                            showCustom = false
+                            customFocused = false
+                            customMinutes = ""
+                            timer.start(minutes: m)
+                        } label: {
+                            choiceLabel(presetLabel(m), on: timer.isActive && timer.chosenMinutes == m)
                         }
                         .buttonStyle(.plain)
                     }
+                    Button {
+                        showCustom = true
+                        // Le champ n'existe qu'après ce toucher : le clavier
+                        // s'ouvre une fois qu'il est là.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { customFocused = true }
+                    } label: {
+                        choiceLabel(store.t("sleep_custom"), on: customRunning || (showCustom && !presetRunning))
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 // ── Durée personnalisée ─────────────────────────────
-                HStack(spacing: 8) {
-                    TextField(store.t("sleep_custom_ph"), text: $customMinutes)
-                        .keyboardType(.numberPad)
-                        .focused($customFocused)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.tText)
-                        .padding(.horizontal, 12).padding(.vertical, 11)
-                        .background(Color.tSurface)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(customFocused ? Color.tPrimary : Color.tBorder, lineWidth: 1))
+                // Gardée dans le champ tant qu'elle tourne. Le pavé numérique
+                // de l'iPhone n'a pas de touche Entrée : le bouton lance ; un
+                // clavier physique (iPad, Mac) valide aussi par Entrée.
+                if showCustom || customRunning {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            TextField(store.t("sleep_custom_ph"), text: $customMinutes)
+                                .keyboardType(.numberPad)
+                                .focused($customFocused)
+                                .submitLabel(.go)
+                                .onSubmit { startCustom() }
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.tText)
+                                .padding(.horizontal, 12).padding(.vertical, 11)
+                                .background(Color.tSurface)
+                                .cornerRadius(10)
+                                .overlay(RoundedRectangle(cornerRadius: 10)
+                                    .stroke(customOutOfRange ? Color.tDanger
+                                            : customFocused ? Color.tPrimary : Color.tBorder, lineWidth: 1))
 
-                    Text(store.t("sleep_minutes"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.tMuted)
+                            Text(store.t("sleep_minutes"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.tMuted)
 
-                    Button {
-                        guard let m = customValue else { return }
-                        customFocused = false
-                        customMinutes = ""
-                        timer.start(minutes: m)
-                    } label: {
-                        Text(store.t("sleep_start"))
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 16).padding(.vertical, 11)
-                            .background(customValue == nil ? Color.tMuted.opacity(0.35) : Color.tPrimary)
-                            .cornerRadius(10)
+                            Button(action: startCustom) {
+                                Text(store.t("sleep_start"))
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 16).padding(.vertical, 11)
+                                    .background(customValue == nil ? Color.tMuted.opacity(0.35) : Color.tPrimary)
+                                    .cornerRadius(10)
+                            }
+                            .disabled(customValue == nil)
+                        }
+                        if customOutOfRange {
+                            Text(store.t("sleep_custom_range")
+                                    .replacingOccurrences(of: "{n}", with: "\(SleepTimerService.maxMinutes)"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.tDanger)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    .disabled(customValue == nil)
                 }
 
                 if timer.isActive {
@@ -143,6 +179,46 @@ struct SleepTimerSheet: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .background(Color.tDark)
+        // Rouverte pendant une durée au choix : elle est dans le champ.
+        .onAppear { syncCustom(timer.chosenMinutes) }
+        // Rallongée (+15 min), finie ou annulée : le champ suit.
+        .onChange(of: timer.chosenMinutes) { syncCustom($0) }
+    }
+
+    private func startCustom() {
+        guard let m = customValue else { return }
+        customFocused = false
+        customMinutes = "\(m)"
+        timer.start(minutes: m)
+    }
+
+    /// Champ rempli avec la durée au choix en cours ; vidé pour une durée
+    /// proposée (repérée dans la grille). Rien pendant la frappe.
+    private func syncCustom(_ minutes: Int?) {
+        guard !customFocused, let m = minutes, timer.isActive else { return }
+        if SleepTimerService.presets.contains(m) {
+            showCustom = false
+            customMinutes = ""
+        } else {
+            showCustom = true
+            customMinutes = "\(m)"
+        }
+    }
+
+    /// Case de la grille, repérée (couleur principale) quand c'est la durée
+    /// en cours.
+    private func choiceLabel(_ text: String, on: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 14, weight: .bold))
+            .foregroundColor(on ? .tPrimary : .tText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(on ? Color.tPrimary.opacity(0.15) : Color.tSurface)
+            .cornerRadius(10)
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .stroke(on ? Color.tPrimary : Color.tBorder, lineWidth: 1))
     }
 
     private func presetLabel(_ minutes: Int) -> String {

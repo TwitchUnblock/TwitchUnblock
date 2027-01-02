@@ -18,9 +18,15 @@ final class SleepTimerService: ObservableObject {
     @Published private(set) var remaining: Int = 0
     /// Incrémenté à chaque déclenchement — sert de signal à la vue.
     @Published private(set) var fireCount: Int = 0
+    /// Durée choisie (minutes, rallonges comprises) tant que le minuteur
+    /// tourne : la feuille la montre (durée repérée, ou champ « Personnalisé… »
+    /// rempli). nil : inactif.
+    @Published private(set) var chosenMinutes: Int? = nil
 
     /// Durées proposées dans les Réglages et le lecteur (minutes).
     static let presets = [15, 30, 45, 60, 90, 120]
+    /// Durée au choix (« Personnalisé… ») : 10 h au plus, comme sur le site.
+    static let maxMinutes = 600
 
     private var ticker: Timer?
 
@@ -41,6 +47,7 @@ final class SleepTimerService: ObservableObject {
         stopTicker()
         endDate   = Date().addingTimeInterval(TimeInterval(minutes * 60))
         remaining = minutes * 60
+        chosenMinutes = minutes
         logger.info("SLEEP", "Minuteur de veille armé", "\(minutes) min")
         ticker = Timer.scheduledCommon(every: 1) { [weak self] _ in
             self?.tick()
@@ -54,6 +61,7 @@ final class SleepTimerService: ObservableObject {
         guard newEnd > Date() else { return cancel() }
         endDate   = newEnd
         remaining = Int(newEnd.timeIntervalSinceNow.rounded())
+        chosenMinutes = max(1, (chosenMinutes ?? 0) + minutes)
         logger.info("SLEEP", "Minuteur ajusté", "\(minutes > 0 ? "+" : "")\(minutes) min → \(label)")
     }
 
@@ -62,6 +70,7 @@ final class SleepTimerService: ObservableObject {
         stopTicker()
         endDate   = nil
         remaining = 0
+        chosenMinutes = nil
         logger.info("SLEEP", "Minuteur de veille annulé", nil)
     }
 
@@ -72,6 +81,7 @@ final class SleepTimerService: ObservableObject {
             stopTicker()
             endDate   = nil
             remaining = 0
+            chosenMinutes = nil
             fireCount += 1
             logger.success("SLEEP", "Minuteur écoulé → arrêt de la lecture", nil)
         } else {

@@ -712,6 +712,8 @@ let kTraditionalChineseStrings: [String: String] = [
     "sleep_start": "開始",
     "sleep_set": "設定",
     "sleep_edit": "編輯",
+    "sleep_custom": "自訂…",
+    "sleep_custom_range": "請選擇 1 到 {n} 分鐘之間的時長。",
     "low_latency": "低延遲模式",
     "low_latency_sub": "盡可能貼近直播（與 Twitch 相同）。網路慢時可能多一點緩衝。套用於你下次開啟的直播。",
     "delete_vod": "從歷史中移除",

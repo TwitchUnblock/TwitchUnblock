@@ -749,6 +749,8 @@ let kJapaneseStrings: [String: String] = [
     "sleep_start": "開始",
     "sleep_set": "設定",
     "sleep_edit": "編集",
+    "sleep_custom": "カスタム…",
+    "sleep_custom_range": "1〜{n}分の間で選んでください。",
     "low_latency": "低遅延モード",
     "low_latency_sub": "できるだけライブに近い状態を保ちます（Twitchと同じ）。回線が遅い場合はバッファリングが増えることがあります。次に開く配信から適用されます。",
     "delete_vod": "履歴から削除",

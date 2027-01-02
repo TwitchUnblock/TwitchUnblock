@@ -748,6 +748,8 @@ let kItalianStrings: [String: String] = [
     "sleep_start": "Avvia",
     "sleep_set": "Imposta",
     "sleep_edit": "Modifica",
+    "sleep_custom": "Personalizzato…",
+    "sleep_custom_range": "Scegli una durata tra 1 e {n} min.",
     "low_latency": "Modalità a bassa latenza",
     "low_latency_sub": "Riduce al minimo il ritardo della diretta, come su Twitch. Su connessioni lente può interrompersi più spesso per caricare. Si applica alla prossima diretta aperta.",
     "delete_vod": "Rimuovi dalla cronologia",

@@ -515,7 +515,10 @@ iPhone apps.
 * 🌙 **Sleep timer** — presets or a custom duration, with the countdown shown
   right in the player. It stops multi-live too. The screen only stays awake
   while a video plays on screen: paused, minimized or in audio only, it
-  sleeps as usual (the sound goes on).
+  sleeps as usual (the sound goes on). 🧪 **Custom…** under the presets opens
+  a field for any length from 1 to 600 minutes, started with its button (or
+  Return on a keyboard); while the timer runs, the length you picked stays
+  marked in the sheet (a custom one stays in its field).
 * 📡 **AirPlay** — send the stream to an Apple TV or a compatible TV. Low
   latency stops jumping to the live edge while AirPlay is on: the TV reloaded
   the stream at each jump and the picture kept freezing.
@@ -1615,7 +1618,7 @@ This page is hidden, like Drops and Channel points, while “No Twitch account�
 
 #### Sleep timer
 
-- **Set** (*Régler*) — button · Stops playback when the delay runs out: 15, 30 or 45 min, 1 h, 90 min, 2 h, or a custom duration from 1 to 720 min. While the timer runs, the button reads **Edit** (*Modifier*) and shows the time left, and its sheet offers **+15 min** and **Cancel**.
+- **Set** (*Régler*) — button · Stops playback when the delay runs out: 15, 30 or 45 min, 1 h, 90 min, 2 h, or **Custom…** (*Personnalisé…*) 🧪: a field for any length from 1 to 600 min, started with its button (or Return on a keyboard). While the timer runs, the button reads **Edit** (*Modifier*) and shows the time left, and its sheet offers **+15 min** and **Cancel**; 🧪 the length picked stays marked there (a custom one stays in its field).
 
 #### History
 
