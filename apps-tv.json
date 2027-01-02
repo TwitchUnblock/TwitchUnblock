@@ -25,6 +25,15 @@
       },
       "versions": [
         {
+          "version": "0.1.101",
+          "buildVersion": "101",
+          "date": "2027-01-02T19:45:10Z",
+          "localizedDescription": "- I added shared chat support to the chat (which channels share it, their pictures, no double messages).\n- Other improvements and fixes",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-101/TwitchUnblockTV-Test-0.1.101.ipa",
+          "size": 3258113,
+          "commit": "9731b149dcedf6efcf08567702559610e8ef2b73"
+        },
+        {
           "version": "0.1.99",
           "buildVersion": "99",
           "date": "2027-01-02T19:18:34Z",
@@ -194,21 +203,12 @@
           "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/tv-test-73/TwitchUnblockTV.ipa",
           "size": 3095089,
           "commit": "30010e5875eb4323d83ec0e5bb1fb3f2109c76d2"
-        },
-        {
-          "version": "0.1.72",
-          "buildVersion": "72",
-          "date": "2026-12-11T11:42:11Z",
-          "localizedDescription": "- Improvements and fixes",
-          "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/tv-test-72/TwitchUnblockTV.ipa",
-          "size": 3092614,
-          "commit": "49323bb5887dc90d527a5e70a2748c341fa267d5"
         }
       ],
-      "version": "0.1.99",
-      "versionDate": "2027-01-02T19:18:34Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-99/TwitchUnblockTV-Test-0.1.99.ipa",
-      "size": 3236392
+      "version": "0.1.101",
+      "versionDate": "2027-01-02T19:45:10Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-101/TwitchUnblockTV-Test-0.1.101.ipa",
+      "size": 3258113
     }
   ]
 }
