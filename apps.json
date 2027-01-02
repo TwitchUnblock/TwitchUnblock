@@ -239,6 +239,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.163",
+          "buildVersion": "532",
+          "date": "2027-01-02T07:48:38Z",
+          "localizedDescription": "- VODs: the title shown now follows the one the stream had at that moment (streams since January 2, 2027, on channels followed with notifications by someone, which my server watches).\n- Chat: a line above the message box now says what still stops you from writing (not following a followers-only chat, follow time left, subscribers-only chat, slow mode wait), with Follow or Subscribe when it helps.\n- Chat moderation: time someone out for any length from 1 second to 14 days, and add an optional reason to timeouts and bans.\n- Sleep timer: a Custom… choice under the usual lengths takes any length from 1 to 600 minutes, and the length picked stays marked while it runs.",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-532/TwitchUnblock-Test-1.7.163.ipa",
+          "size": 5785449,
+          "commit": "0483a6a14e3654ba28659dc6aabe8270828f0c73"
+        },
+        {
           "version": "1.7.159",
           "buildVersion": "531",
           "date": "2027-01-02T00:01:12Z",
@@ -318,25 +327,16 @@
           "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-514/TwitchUnblock-Test-1.7.145.ipa",
           "size": 5633054,
           "commit": "f509f6253e4a69e05ffb52b6100f17f208117d4a"
-        },
-        {
-          "version": "1.7.143",
-          "buildVersion": "512",
-          "date": "2026-12-22T22:16:31Z",
-          "localizedDescription": "- Other improvements and fixes",
-          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-512/TwitchUnblock-Test-1.7.143.ipa",
-          "size": 5630106,
-          "commit": "17669d7be93d1bd7e2f0952bf75fe0c6dc93ebae"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.7.159",
-      "versionDate": "2027-01-02T00:01:12Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-531/TwitchUnblock-Test-1.7.159.ipa",
-      "size": 5728984
+      "version": "1.7.163",
+      "versionDate": "2027-01-02T07:48:38Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-532/TwitchUnblock-Test-1.7.163.ipa",
+      "size": 5785449
     }
   ],
   "news": []
