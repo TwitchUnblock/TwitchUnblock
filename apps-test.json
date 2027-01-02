@@ -21,6 +21,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.159",
+          "buildVersion": "531",
+          "date": "2027-01-02T00:01:12Z",
+          "localizedDescription": "- One more contributor in Settings → About, for the smoother rewinding.\n- Rewinding a live past the part the stream can rewind: the last picture stays on screen while the recording loads, the bar stays on the moment picked instead of jumping to 0:00, and a spinner shows if it takes a moment.\n- Dragging the progress bar is faster, and a jump that misses is tried again.",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-531/TwitchUnblock-Test-1.7.159.ipa",
+          "size": 5728984,
+          "commit": "4092428bd8a9914d55357ea4c8d3ee02eb6c3235"
+        },
+        {
           "version": "1.7.157",
           "buildVersion": "529",
           "date": "2026-12-26T18:58:50Z",
@@ -280,25 +289,16 @@
           "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/test-487/TwitchUnblock-Test-1.7.118.ipa",
           "size": 5444551,
           "commit": "14a505997bf1220d2fbc352a4b4b1b115cb80a70"
-        },
-        {
-          "version": "1.7.117",
-          "buildVersion": "486",
-          "date": "2026-12-16T13:52:58Z",
-          "localizedDescription": "- Downloaded VODs resume where you stopped, with a progress bar on their picture",
-          "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/test-486/TwitchUnblock.ipa",
-          "size": 5427397,
-          "commit": "584c7ab19d5f28baf987b95ed4e7872685cd83b5"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.7.157",
-      "versionDate": "2026-12-26T18:58:50Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-529/TwitchUnblock-Test-1.7.157.ipa",
-      "size": 5718836
+      "version": "1.7.159",
+      "versionDate": "2027-01-02T00:01:12Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-531/TwitchUnblock-Test-1.7.159.ipa",
+      "size": 5728984
     }
   ],
   "news": []
