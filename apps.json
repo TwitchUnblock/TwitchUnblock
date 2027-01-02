@@ -239,6 +239,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.167",
+          "buildVersion": "536",
+          "date": "2027-01-02T19:17:29Z",
+          "localizedDescription": "- I added Video stats to the player's ⋯ menu: resolution, frames per second, codecs, bitrate, bandwidth, buffer, latency, dropped frames and source, updated every second.\n- I added captions for lives whose channel sends closed captions: a Captions section shows up in the ⋯ menu when the app finds some, and your choice is kept.\n- Apple TV: I added Video stats and, when the live has some, Captions to the player's bar.\n- Other improvements and fixes",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-536/TwitchUnblock-Test-1.7.167.ipa",
+          "size": 5830837,
+          "commit": "bdb78b0f12478760b6a9c1fa5ca39e7b3287429f"
+        },
+        {
           "version": "1.7.165",
           "buildVersion": "534",
           "date": "2027-01-02T17:08:36Z",
@@ -318,25 +327,16 @@
           "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-523/TwitchUnblock-Test-1.7.151.ipa",
           "size": 5672390,
           "commit": "699f10db4b9dd46c363d334fdb395654422d70a7"
-        },
-        {
-          "version": "1.7.146",
-          "buildVersion": "515",
-          "date": "2026-12-23T10:52:11Z",
-          "localizedDescription": "- Other improvements and fixes",
-          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-515/TwitchUnblock-Test-1.7.146.ipa",
-          "size": 5652441,
-          "commit": "89756e7f865ecc0b0655fb1a24c89623a9d5b209"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.7.165",
-      "versionDate": "2027-01-02T17:08:36Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-534/TwitchUnblock-Test-1.7.165.ipa",
-      "size": 5786182
+      "version": "1.7.167",
+      "versionDate": "2027-01-02T19:17:29Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-536/TwitchUnblock-Test-1.7.167.ipa",
+      "size": 5830837
     }
   ],
   "news": []
