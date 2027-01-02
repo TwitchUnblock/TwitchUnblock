@@ -25,6 +25,15 @@
       },
       "versions": [
         {
+          "version": "0.1.99",
+          "buildVersion": "99",
+          "date": "2027-01-02T19:18:34Z",
+          "localizedDescription": "- I added Video stats and, when the live has some, Captions to the player's bar.",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-99/TwitchUnblockTV-Test-0.1.99.ipa",
+          "size": 3236392,
+          "commit": "bdb78b0f12478760b6a9c1fa5ca39e7b3287429f"
+        },
+        {
           "version": "0.1.98",
           "buildVersion": "98",
           "date": "2026-12-26T18:12:58Z",
@@ -194,21 +203,12 @@
           "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/tv-test-72/TwitchUnblockTV.ipa",
           "size": 3092614,
           "commit": "49323bb5887dc90d527a5e70a2748c341fa267d5"
-        },
-        {
-          "version": "0.1.71",
-          "buildVersion": "71",
-          "date": "2026-12-08T10:25:38Z",
-          "localizedDescription": "- Improvements and fixes",
-          "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/tv-test-71/TwitchUnblockTV.ipa",
-          "size": 3087063,
-          "commit": "a323aa798517b53ddcf5f86a901da44f2e312589"
         }
       ],
-      "version": "0.1.98",
-      "versionDate": "2026-12-26T18:12:58Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-98/TwitchUnblockTV-Test-0.1.98.ipa",
-      "size": 3183774
+      "version": "0.1.99",
+      "versionDate": "2027-01-02T19:18:34Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-99/TwitchUnblockTV-Test-0.1.99.ipa",
+      "size": 3236392
     }
   ]
 }
