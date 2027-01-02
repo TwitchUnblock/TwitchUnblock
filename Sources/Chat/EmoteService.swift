@@ -119,6 +119,59 @@ actor EmoteService {
     private var channelLoads: [String: Task<Void, Never>] = [:]
 
     func loadChannel(channelId: String, channelName: String) async {
+        ownChannels.insert(channelId)
+        await startChannelLoad(channelId: channelId, channelName: channelName)
+    }
+
+    // MARK: – Chat partagé : emotes des autres chaînes de la séance
+    /// Chaînes ouvertes pour elles-mêmes (chat, VOD) : gardées le temps de
+    /// l'app, comme avant.
+    private var ownChannels: Set<String> = []
+    /// Chaînes chargées seulement pour le chat partagé d'un chat ouvert
+    /// (« invitées ») → chats qui les tiennent (un id par ChatService).
+    private var guestHolders: [String: Set<String>] = [:]
+
+    /// Emotes BTTV, FFZ et 7TV d'une autre chaîne de la séance de chat
+    /// partagé de `holder`, pour les messages écrits chez elle. Une seule
+    /// lecture, même tenue par plusieurs chats (multi-live) ; déjà chargée
+    /// (chaîne ouverte ailleurs) : rien n'est redemandé.
+    func loadSharedChannel(channelId: String, channelName: String, holder: String) async {
+        guard !channelId.isEmpty else { return }
+        guestHolders[channelId, default: []].insert(holder)
+        await startChannelLoad(channelId: channelId, channelName: channelName)
+    }
+
+    /// `holder` ne tient plus ces chaînes (elles ont quitté la séance, ou
+    /// séance finie) ; nil : plus aucune (chat fermé, autre chaîne). Une
+    /// chaîne que plus personne ne tient est oubliée, sauf si elle a été
+    /// ouverte pour elle-même. Les messages déjà affichés gardent leurs emotes.
+    func releaseSharedChannels(_ channelIds: Set<String>? = nil, holder: String) {
+        for (channelId, var holders) in guestHolders where channelIds?.contains(channelId) ?? true {
+            guard holders.remove(holder) != nil else { continue }
+            guestHolders[channelId] = holders.isEmpty ? nil : holders
+            if holders.isEmpty, !ownChannels.contains(channelId) { forgetChannel(channelId) }
+        }
+    }
+
+    /// Chaîne tenue par un chat partagé, relue (« Recharger emotes et badges »).
+    func reloadSharedChannel(channelId: String, channelName: String) async {
+        guard guestHolders[channelId] != nil else { return }
+        if channelLoads[channelId] == nil { forgetChannel(channelId) }
+        await startChannelLoad(channelId: channelId, channelName: channelName)
+    }
+
+    /// Chaîne encore voulue : ouverte pour elle-même ou tenue par un chat partagé.
+    private func isWanted(_ channelId: String) -> Bool {
+        ownChannels.contains(channelId) || guestHolders[channelId] != nil
+    }
+
+    private func forgetChannel(_ channelId: String) {
+        channelBTTV[channelId] = nil; channelFFZ[channelId] = nil; channel7TV[channelId] = nil
+        loadedChannels.remove(channelId); channelDisplayNames[channelId] = nil
+        channelRetryAt[channelId] = nil
+    }
+
+    private func startChannelLoad(channelId: String, channelName: String) async {
         if let running = channelLoads[channelId] { await running.value; return }
         let task = Task { await self.loadChannelNow(channelId: channelId, channelName: channelName) }
         channelLoads[channelId] = task
@@ -157,6 +210,9 @@ actor EmoteService {
     }
 
     private func loadChannelSources(channelId: String, channelName: String, onlyMissing: Bool) async {
+        // Chaîne du chat partagé libérée entre-temps (nouvel essai à 30 s) :
+        // plus rien à lire.
+        guard isWanted(channelId) else { return }
         let bttv = !onlyMissing || channelBTTV[channelId] == nil
         let ffz  = !onlyMissing || channelFFZ[channelId] == nil
         let stv  = !onlyMissing || channel7TV[channelId] == nil
@@ -168,6 +224,8 @@ actor EmoteService {
             if ffz { group.addTask { await self.loadFFZChannel(channelId: channelId, channelName: channelName) } }
             if stv { group.addTask { await self.load7TVChannel(channelId: channelId) } }
         }
+        // Libérée pendant la lecture (séance finie, chat fermé) : rien n'est gardé.
+        guard isWanted(channelId) else { forgetChannel(channelId); return }
         // Auteur des emotes BTTV de la chaîne : le login passé en repli
         // (« trymacs ») devient le nom affiché, comme pour les emotes partagées.
         if let shown = channelDisplayNames[channelId], shown != channelName,

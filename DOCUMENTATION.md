@@ -728,7 +728,17 @@ iPhone apps.
   stop being tagged (session over). On the cards and rows of lives (Home,
   categories, search), a live in a shared chat shows **X and Y** (or **X and
   3 others**) instead of the channel's name. Apple TV: the line on top of
-  the chat, the pictures and no double messages; not on its cards.
+  the chat, the pictures and no double messages; not on its cards. 🧪 A
+  message from another channel's chat also shows that channel's BetterTTV,
+  FrankerFaceZ and 7TV emotes (then the global ones, never those of the
+  channel you're watching, nor the other way round) and its own badge
+  pictures (subscriber, bits…), history included: they are loaded once per
+  channel when it joins the session and dropped when it leaves, the session
+  ends or the chat closes. Messages that arrived before them are updated as
+  soon as they come in; emotes the other channel adds during the live come
+  with the next opening of the chat (or **Refresh emotes and badges**, which
+  reloads theirs too). The emote picker and suggestions stay those of the
+  channel you're watching. Apple TV: their emotes too.
 * 🚫 **Banned from a chat? Still readable** — when Twitch refuses your account
   in a channel's chat (banned), the chat keeps going read-only without your
   account, with a banner in place of the message box and a **Retry with my

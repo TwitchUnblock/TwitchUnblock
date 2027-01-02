@@ -1035,6 +1035,9 @@ struct ChatView: View {
             roomServicesTask?.cancel(); roomServicesTask = nil
             let cid = roomId
             chat.disconnect()
+            // Chat partagé : séance relue à la réouverture, emotes et badges
+            // des autres chaînes libérés.
+            chat.leaveSharedChat()
             pubsub.disconnect()
             dropsNotice.stop()
             if let cid { Task { await BTTVLive.shared.leave(channelId: cid) } }
@@ -1286,6 +1289,8 @@ struct ChatView: View {
         if let cid = roomId {
             await BadgeService.shared.loadChannel(channelId: cid, token: token)
         }
+        // Chat partagé : ceux des autres chaînes de la séance aussi.
+        await chat.reloadSharedAssets()
         logger.success("CHAT", "Emotes et badges rechargés", "#\(channelName)")
     }
 

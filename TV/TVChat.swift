@@ -22,7 +22,9 @@ struct TVChatLine: Identifiable, Equatable {
     let login: String
     let name: String
     let color: Color
-    let parts: [Part]
+    /// Variable : un message d'une autre chaîne du chat partagé, arrivé avant
+    /// ses emotes, est découpé à nouveau quand elles arrivent.
+    var parts: [Part]
     /// « /me » : tout le message de la couleur du pseudo.
     let action: Bool
     /// Chat partagé : id du message d'origine (le même dans chaque chaîne de
@@ -31,6 +33,10 @@ struct TVChatLine: Identifiable, Equatable {
     var sourceId: String? = nil
     var sourceRoomId: String? = nil
     var sourceAvatar: String? = nil
+    /// Écrit ailleurs : son texte et ses emotes Twitch (tag « emotes »), de
+    /// quoi le découper à nouveau avec les emotes de sa chaîne.
+    var rawBody: String? = nil
+    var rawEmotes: String? = nil
 }
 
 @MainActor
@@ -45,6 +51,11 @@ final class TVChatModel: ObservableObject {
     @Published private(set) var roomId = ""
     private var sharedCheckedAt = Date.distantPast
     private var sharedTask: Task<Void, Never>?
+    /// Chat partagé : emotes BTTV, FFZ et 7TV (globales comprises) de chaque
+    /// autre chaîne de la séance, pour les messages écrits chez elle ; et les
+    /// chaînes dont ce chat les tient.
+    private var sharedEmotes: [String: [String: String]] = [:]
+    private var sharedHeld: Set<String> = []
 
     private var channel: String?
     private var socket: URLSessionWebSocketTask?
@@ -113,6 +124,7 @@ final class TVChatModel: ObservableObject {
         sharedChat = nil
         roomId = ""
         sharedCheckedAt = .distantPast
+        updateSharedEmotes([])
     }
 
     private func add(_ line: TVChatLine) {
@@ -239,15 +251,21 @@ final class TVChatModel: ObservableObject {
         noteShared(here: here, source: source)
         if let sourceId, lines.contains(where: { $0.sourceId == sourceId || $0.id == sourceId }) { return }
         let elsewhere = !source.isEmpty && !here.isEmpty && source != here
+        let twitchEmotes = msg.tags["emotes"] ?? ""
+        // Écrit ailleurs : les emotes BTTV, FFZ et 7TV de sa chaîne (pas
+        // encore là : découpé à nouveau à leur arrivée), jamais les nôtres.
+        let emotes = elsewhere ? (sharedEmotes[source] ?? [:]) : thirdParty
         add(TVChatLine(id: msg.tags["id"] ?? UUID().uuidString,
                        login: login,
                        name: shown.isEmpty ? login : shown,
                        color: Self.color(msg.tags["color"], login: login),
-                       parts: Self.parts(body, emotes: msg.tags["emotes"] ?? "", thirdParty: thirdParty),
+                       parts: Self.parts(body, emotes: twitchEmotes, thirdParty: emotes),
                        action: action,
                        sourceId: sourceId,
                        sourceRoomId: elsewhere ? source : nil,
-                       sourceAvatar: elsewhere ? sharedChat?.channel(source)?.avatar : nil))
+                       sourceAvatar: elsewhere ? sharedChat?.channel(source)?.avatar : nil,
+                       rawBody: elsewhere ? body : nil,
+                       rawEmotes: elsewhere ? twitchEmotes : nil))
     }
 
     // MARK: Chat partagé
@@ -281,10 +299,45 @@ final class TVChatModel: ObservableObject {
             self.sharedChat = session
             logger.info("TV/CHAT", session == nil ? "Chat partagé terminé" : "Chat partagé",
                         session.map { $0.others(than: room).map(\.login).joined(separator: ", ") })
+            self.updateSharedEmotes(session?.others(than: room) ?? [])
             // Messages arrivés avant : la photo de leur chaîne.
             guard let session else { return }
             for i in self.lines.indices where self.lines[i].sourceRoomId != nil && self.lines[i].sourceAvatar == nil {
                 self.lines[i].sourceAvatar = self.lines[i].sourceRoomId.flatMap { session.channel($0)?.avatar }
+            }
+        }
+    }
+
+    /// Emotes des autres chaînes de la séance : lues une fois par chaîne
+    /// arrivée (rien pour la nôtre), libérées pour celles qui sont parties.
+    private func updateSharedEmotes(_ others: [SharedChatChannel]) {
+        let gone = sharedHeld.subtracting(others.map(\.id))
+        if !gone.isEmpty {
+            sharedHeld.subtract(gone)
+            for id in gone { sharedEmotes[id] = nil }
+            Task { for id in gone { await TVThirdPartyEmotes.shared.releaseShared(channelId: id) } }
+        }
+        for channel in others where !sharedHeld.contains(channel.id) {
+            let id = channel.id, login = channel.login
+            sharedHeld.insert(id)
+            Task { [weak self] in
+                await TVThirdPartyEmotes.shared.holdShared(channelId: id)
+                // Sans réponse (coupure) : un nouvel essai 30 s plus tard.
+                for attempt in 0 ..< 2 {
+                    let found = await TVThirdPartyEmotes.shared.sharedEmotes(channelId: id, login: login)
+                    guard let self, self.sharedHeld.contains(id) else { return }
+                    self.sharedEmotes[id] = found
+                    // Messages de chez elle arrivés avant : découpés à nouveau.
+                    var list = self.lines
+                    for i in list.indices where list[i].sourceRoomId == id {
+                        guard let body = list[i].rawBody else { continue }
+                        list[i].parts = Self.parts(body, emotes: list[i].rawEmotes ?? "", thirdParty: found)
+                    }
+                    if list != self.lines { self.lines = list }
+                    let known = await TVThirdPartyEmotes.shared.knows(channelId: id)
+                    if known || attempt == 1 { return }
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                }
             }
         }
     }
@@ -538,6 +591,10 @@ actor TVThirdPartyEmotes {
 
     private var global: [String: String]?
     private var channels: [String: [String: String]] = [:]
+    /// Chaînes ouvertes pour elles-mêmes (gardées le temps de l'app), et
+    /// celles tenues seulement par des chats partagés → combien de chats.
+    private var owned: Set<String> = []
+    private var guests: [String: Int] = [:]
 
     /// Liste de la chaîne lue (même vide) ; false : pas encore, ou réseau.
     func knows(channelId: String) -> Bool { channels[channelId] != nil }
@@ -545,12 +602,35 @@ actor TVThirdPartyEmotes {
     /// Seules les réussites sont gardées : un premier chargement raté (vide)
     /// passait pour la liste de la chaîne jusqu'à la fermeture de l'app.
     func emotes(channelId: String, login: String) async -> [String: String] {
+        owned.insert(channelId)
+        return await load(channelId: channelId, login: login)
+    }
+
+    /// Chat partagé : une autre chaîne de la séance, tenue par un chat de
+    /// plus ; ses emotes avec `sharedEmotes`, rendues avec `releaseShared`.
+    func holdShared(channelId: String) { guests[channelId, default: 0] += 1 }
+
+    func sharedEmotes(channelId: String, login: String) async -> [String: String] {
+        await load(channelId: channelId, login: login)
+    }
+
+    /// Plus tenue par aucun chat partagé ni ouverte pour elle-même : oubliée.
+    func releaseShared(channelId: String) {
+        guard let n = guests[channelId] else { return }
+        guests[channelId] = n > 1 ? n - 1 : nil
+        if n <= 1, !owned.contains(channelId) { channels[channelId] = nil }
+    }
+
+    private func load(channelId: String, login: String) async -> [String: String] {
         if global?.isEmpty ?? true { global = await Self.globals() }
         // Gardée même vide (chaîne sans emotes tierces : ses trois requêtes
         // repartaient à chaque ouverture du chat) ; sans aucune réponse
-        // (réseau), redemandée la prochaine fois.
-        if channels[channelId] == nil, let list = await Self.channel(id: channelId, login: login) {
+        // (réseau), redemandée la prochaine fois. Chaîne du chat partagé
+        // libérée pendant la lecture : pas gardée.
+        if channels[channelId] == nil, let list = await Self.channel(id: channelId, login: login),
+           owned.contains(channelId) || guests[channelId] != nil {
             channels[channelId] = list
+            return (global ?? [:]).merging(list) { _, channel in channel }
         }
         return (global ?? [:]).merging(channels[channelId] ?? [:]) { _, channel in channel }
     }

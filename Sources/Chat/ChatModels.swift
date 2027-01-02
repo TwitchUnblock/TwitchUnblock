@@ -246,6 +246,9 @@ enum ChatRules {
 struct TwitchBadge: Identifiable, Hashable {
     let id: String   // e.g. "moderator/1"
     let url: String
+    /// Chat partagé : chaîne dont vient le badge (message écrit chez elle),
+    /// pour le titre de sa fiche ; nil : la chaîne du chat, ou global.
+    var channelId: String? = nil
 }
 
 // MARK: – Chat Message token
@@ -276,7 +279,9 @@ struct ChatMessage: Identifiable {
     let userName: String
     let displayName: String
     let color: Color
-    let badges: [TwitchBadge]
+    /// Variable : ceux d'une autre chaîne du chat partagé arrivent après
+    /// coup (sourceBadges).
+    var badges: [TwitchBadge]
     /// Variable : des emotes tierces arrivées après coup y remplacent leurs
     /// mots (adoptEmotes).
     var tokens: [MessageToken]
@@ -318,6 +323,9 @@ struct ChatMessage: Identifiable {
     var sourceRoomId: String? = nil
     var sourceName: String? = nil
     var sourceAvatar: String? = nil
+    /// Ses badges bruts là-bas (« subscriber/12,bits/100 ») : relus une fois
+    /// ceux de sa chaîne chargés, s'il est arrivé avant eux.
+    var sourceBadges: String? = nil
 }
 
 // MARK: – Emotes tierces arrivées après les messages

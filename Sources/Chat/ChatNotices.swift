@@ -364,7 +364,7 @@ enum ChatInfoItem: Identifiable {
     var id: String {
         switch self {
         case .emote(let e): return "emote:\(e.source.rawValue):\(e.id)"
-        case .badge(let b): return "badge:\(b.id)"
+        case .badge(let b): return "badge:\(b.channelId ?? ""):\(b.id)"
         case .gif(let url, _): return "gif:\(url)"
         }
     }
@@ -470,7 +470,8 @@ struct ChatInfoSheet: View {
         .task(id: item.id) {
             switch item {
             case .badge(let b):
-                let info = await BadgeService.shared.info(badgeId: b.id, channelId: channelId)
+                // Chat partagé : badge porté dans le chat d'une autre chaîne.
+                let info = await BadgeService.shared.info(badgeId: b.id, channelId: b.channelId ?? channelId)
                 if !Task.isCancelled { badge = info }
             case .emote(let e):
                 twitchInfo = nil

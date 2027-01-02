@@ -68,13 +68,26 @@ actor BadgeService {
 
     // MARK: – Load channel badges (Helix — badges sub perso, bits, etc.)
     func loadChannel(channelId: String, token: String?) async {
+        ownChannels.insert(channelId)
+        await startChannelLoad(channelId: channelId, token: token)
+    }
+
+    /// Lecture en cours par chaîne : un second appel l'attend (les badges
+    /// sont là à son retour) au lieu de rentrer les mains vides.
+    private var channelLoads: [String: Task<Void, Never>] = [:]
+
+    private func startChannelLoad(channelId: String, token: String?) async {
+        if let running = channelLoads[channelId] { await running.value; return }
         guard !loadedChannels.contains(channelId) else { return }
         loadedChannels.insert(channelId)
-        await fetchChannel(channelId: channelId, token: token)
+        let task = Task { await self.fetchChannel(channelId: channelId, token: token) }
+        channelLoads[channelId] = task
+        await task.value
+        channelLoads[channelId] = nil
         // Ni Helix ni GQL n'ont répondu (coupure, erreur 5xx) : nouvel essai
         // 30 s plus tard, une fois — les badges d'abonné manquaient jusqu'au
         // redémarrage de l'app.
-        if channel[channelId] == nil {
+        if channel[channelId] == nil, isWanted(channelId) {
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 await self?.fetchChannel(channelId: channelId, token: token)
@@ -82,7 +95,49 @@ actor BadgeService {
         }
     }
 
+    // MARK: – Chat partagé : badges des autres chaînes de la séance
+    /// Chaînes ouvertes pour elles-mêmes : gardées le temps de l'app.
+    private var ownChannels: Set<String> = []
+    /// Chaînes chargées seulement pour le chat partagé → chats qui les tiennent.
+    private var guestHolders: [String: Set<String>] = [:]
+
+    /// Badges d'une autre chaîne de la séance de chat partagé de `holder`
+    /// (abonnés, bits… de là-bas), pour les messages écrits chez elle.
+    func loadSharedChannel(channelId: String, token: String?, holder: String) async {
+        guard !channelId.isEmpty else { return }
+        guestHolders[channelId, default: []].insert(holder)
+        await startChannelLoad(channelId: channelId, token: token)
+    }
+
+    /// Comme EmoteService.releaseSharedChannels : nil = toutes celles de `holder`.
+    func releaseSharedChannels(_ channelIds: Set<String>? = nil, holder: String) {
+        for (channelId, var holders) in guestHolders where channelIds?.contains(channelId) ?? true {
+            guard holders.remove(holder) != nil else { continue }
+            guestHolders[channelId] = holders.isEmpty ? nil : holders
+            if holders.isEmpty, !ownChannels.contains(channelId) { forgetChannel(channelId) }
+        }
+    }
+
+    /// Chaîne tenue par un chat partagé, relue (« Recharger emotes et badges »).
+    func reloadSharedChannel(channelId: String, token: String?) async {
+        guard guestHolders[channelId] != nil else { return }
+        if channelLoads[channelId] == nil { forgetChannel(channelId) }
+        await startChannelLoad(channelId: channelId, token: token)
+    }
+
+    private func isWanted(_ channelId: String) -> Bool {
+        ownChannels.contains(channelId) || guestHolders[channelId] != nil
+    }
+
+    private func forgetChannel(_ channelId: String) {
+        channel[channelId] = nil
+        channelTitles[channelId] = nil
+        loadedChannels.remove(channelId)
+    }
+
     private func fetchChannel(channelId: String, token: String?) async {
+        // Chaîne du chat partagé libérée entre-temps (nouvel essai à 30 s).
+        guard isWanted(channelId) else { return }
         guard let token, !token.isEmpty, let url = URL(string:
             "https://api.twitch.tv/helix/chat/badges?broadcaster_id=\(channelId)"
         ) else { await loadChannelPublic(channelId: channelId); return }
@@ -97,6 +152,8 @@ actor BadgeService {
             await loadChannelPublic(channelId: channelId); return
         }
 
+        // Libérée pendant la lecture (séance finie, chat fermé) : rien n'est gardé.
+        guard isWanted(channelId) else { return }
         channel[channelId] = parseSets(sets)
         channelTitles[channelId] = titlesHelix(sets)
         logger.success("BADGES", "Badges canal \(channelId) chargés",
@@ -145,7 +202,7 @@ actor BadgeService {
                 "query($id: ID!) { user(id: $id) { broadcastBadges { setID version title description imageURL(size: DOUBLE) } } }",
                 ["id": channelId]),
               let user = d["user"] as? [String: Any],
-              let list = user["broadcastBadges"] as? [[String: Any]] else { return }
+              let list = user["broadcastBadges"] as? [[String: Any]], isWanted(channelId) else { return }
         channel[channelId] = parseGQL(list)
         channelTitles[channelId] = titlesGQL(list)
         logger.success("BADGES", "Badges canal \(channelId) chargés (GQL)", "\(channel[channelId]?.count ?? 0) sets")

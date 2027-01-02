@@ -929,5 +929,8 @@
   "· avec": ["· with", "· con", "· с"],
   "Chat partagé": ["Shared chat", "Chat compartido", "Общий чат"],
   "Chat partagé : réponse incomplète": ["Shared chat: incomplete answer", "Chat compartido: respuesta incompleta", "Общий чат: неполный ответ"],
-  "Chat partagé terminé": ["Shared chat ended", "Chat compartido terminado", "Общий чат завершён"]
+  "Chat partagé terminé": ["Shared chat ended", "Chat compartido terminado", "Общий чат завершён"],
+  "chaînes": ["channels", "canales", "каналов"],
+  "Chat partagé : badges relus": ["Shared chat: badges updated", "Chat compartido: insignias actualizadas", "Общий чат: значки обновлены"],
+  "Chat partagé : emotes et badges libérés": ["Shared chat: emotes and badges released", "Chat compartido: emotes e insignias liberados", "Общий чат: эмоуты и значки освобождены"]
 }

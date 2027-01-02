@@ -28,6 +28,11 @@ final class ChatService: NSObject, ObservableObject {
     private var sharedChatRoom = ""
     private var sharedChatCheckedAt = Date.distantPast
     private var sharedChatTask: Task<Void, Never>? = nil
+    /// Autres chaînes de la séance dont ce chat tient les emotes BTTV, FFZ,
+    /// 7TV et les badges (pour les messages écrits chez elles), et son nom
+    /// auprès des services d'emotes et de badges.
+    private var sharedAssets: Set<String> = []
+    private let sharedHolder = UUID().uuidString
     private var pingTimer: Timer?
     private var connectionTimeoutTask: Task<Void, Never>?
     private let maxMessages = 200
@@ -338,6 +343,16 @@ final class ChatService: NSObject, ObservableObject {
     private(set) var localColorHex: String? = nil
     private var localBadges: [TwitchBadge] = []
 
+    /// Chat disparu sans être fermé : les emotes et badges qu'il tenait pour
+    /// le chat partagé ne restent pas chargés.
+    deinit {
+        let holder = sharedHolder
+        Task {
+            await EmoteService.shared.releaseSharedChannels(holder: holder)
+            await BadgeService.shared.releaseSharedChannels(holder: holder)
+        }
+    }
+
     // MARK: – Connect
     /// Emotes BTTV, FFZ ou 7TV arrivées après coup (voir refreshEmotes).
     private var emotesSub: AnyCancellable?
@@ -348,15 +363,25 @@ final class ChatService: NSObject, ObservableObject {
     /// dans l'historique et les premiers messages (fb_mwmcdrvb) ; ils
     /// deviennent des emotes, à l'écran comme dans la file du délai.
     func refreshEmotes() async {
-        let found = await lateEmotes(in: [messages, pending.map(\.message)], channelId: channelId)
+        // Chat partagé : chaque message prend les emotes de la chaîne où il a
+        // été écrit (clé "" : la nôtre), jamais celles d'une autre.
+        let lists = [messages, pending.map(\.message)]
+        let rooms = Set(lists.joined().compactMap(\.sourceRoomId))
+        var found: [String: [String: TwitchEmote]] = [:]
+        let here = await lateEmotes(in: lists.map { $0.filter { $0.sourceRoomId == nil } }, channelId: channelId)
+        if !here.isEmpty { found[""] = here }
+        for room in rooms {
+            let there = await lateEmotes(in: lists.map { $0.filter { $0.sourceRoomId == room } }, channelId: room)
+            if !there.isEmpty { found[room] = there }
+        }
         guard !found.isEmpty else { return }
         var list = messages, count = 0
         for i in list.indices where list[i].userId != "system" {
-            if list[i].adoptEmotes(found) { count += 1 }
+            if let f = found[list[i].sourceRoomId ?? ""], list[i].adoptEmotes(f) { count += 1 }
         }
         if count > 0 { messages = list }
         for i in pending.indices where pending[i].message.userId != "system" {
-            if pending[i].message.adoptEmotes(found) { count += 1 }
+            if let f = found[pending[i].message.sourceRoomId ?? ""], pending[i].message.adoptEmotes(f) { count += 1 }
         }
         if count > 0 { logger.info("CHAT", "Emotes arrivées après les messages", "\(count) messages relus") }
     }
@@ -368,7 +393,9 @@ final class ChatService: NSObject, ObservableObject {
             .sink { [weak self] note in
                 let cid = note.userInfo?["channelId"] as? String
                 Task { @MainActor [weak self] in
-                    guard let self, cid == nil || cid == self.channelId else { return }
+                    // Chat partagé : celles d'une autre chaîne de la séance aussi.
+                    guard let self, cid == nil || cid == self.channelId
+                            || cid.map({ self.sharedAssets.contains($0) }) == true else { return }
                     await self.refreshEmotes()
                 }
             }
@@ -911,8 +938,13 @@ final class ChatService: NSObject, ObservableObject {
         var gifsByRange: [Range<String.Index>: String] = [:]
         for g in IRCParser.parseGifRanges(raw: irc.gifsRaw, text: text) { gifsByRange[g.range] = g.url }
 
+        // Chat partagé : message écrit dans le chat d'une autre chaîne de la
+        // séance. Ses emotes BTTV, FFZ et 7TV sont celles de cette chaîne, ses
+        // badges ceux qu'il porte là-bas (`source-badges`).
+        let shared = sharedSource(irc, live: !historical)
+
         let tokens = await tokenize(text: text, twitchRanges: twitchEmotesByRange, gifs: gifsByRange,
-                                    channelId: channelId, userId: irc.userId)
+                                    channelId: shared.room ?? channelId, userId: irc.userId)
 
         // Le rejeu n'a pas de tag `login` fiable : on retombe sur le préfixe IRC.
         let login = irc.tags["login"] ?? irc.prefixNick ?? ""
@@ -923,10 +955,6 @@ final class ChatService: NSObject, ObservableObject {
             return Date(timeIntervalSince1970: n / 1000)
         }()
 
-        // Chat partagé : message écrit dans le chat d'une autre chaîne de la
-        // séance. Ses badges sont ceux qu'il porte là-bas (`source-badges`).
-        let shared = sharedSource(irc, live: !historical)
-
         var message = ChatMessage(
             id: irc.msgId,
             userId: irc.userId,
@@ -934,7 +962,8 @@ final class ChatService: NSObject, ObservableObject {
             displayName: irc.displayName.isEmpty ? login : irc.displayName,
             color: Color.readableChat(hex: hexColor),
             // ← badges résolus via BadgeService
-            badges: await parseBadges(shared.badges ?? irc.badgesRaw, channelId: shared.room ?? channelId),
+            badges: await parseBadges(shared.badges ?? irc.badgesRaw, channelId: shared.room ?? channelId,
+                                      from: shared.room),
             tokens: tokens,
             timestamp: sentAt,
             isAction: isAction,
@@ -981,7 +1010,7 @@ final class ChatService: NSObject, ObservableObject {
                     source: .twitch)
                 await EmoteService.shared.registerTwitchEmote(id: emoteId, name: name)
             }
-            tokens = await tokenize(text: text, twitchRanges: byRange, channelId: channelId,
+            tokens = await tokenize(text: text, twitchRanges: byRange, channelId: shared.room ?? channelId,
                                     userId: irc.userId)
         }
 
@@ -1005,7 +1034,8 @@ final class ChatService: NSObject, ObservableObject {
             userName: irc.tags["login"] ?? "",
             displayName: irc.displayName,
             color: Color.readableChat(hex: hexColor),
-            badges: await parseBadges(shared.badges ?? irc.badgesRaw, channelId: shared.room ?? channelId),
+            badges: await parseBadges(shared.badges ?? irc.badgesRaw, channelId: shared.room ?? channelId,
+                                      from: shared.room),
             tokens: tokens,
             timestamp: sentAt,
             isAction: false,
@@ -1029,7 +1059,9 @@ final class ChatService: NSObject, ObservableObject {
     // MARK: – Badge parsing (async → BadgeService)
     /// Résout chaque badge via BadgeService pour obtenir l'URL Helix réelle.
     /// Fallback automatique vers CDN statique si les badges ne sont pas encore chargés.
-    private func parseBadges(_ raw: String, channelId: String?) async -> [TwitchBadge] {
+    /// `from` : chat partagé, autre chaîne où le message a été écrit (le badge
+    /// la retient pour sa fiche).
+    private func parseBadges(_ raw: String, channelId: String?, from room: String? = nil) async -> [TwitchBadge] {
         guard !raw.isEmpty else { return [] }
         var result: [TwitchBadge] = []
         for part in raw.components(separatedBy: ",") {
@@ -1038,7 +1070,7 @@ final class ChatService: NSObject, ObservableObject {
             let id  = "\(kv[0])/\(kv[1])"
             let url = await BadgeService.shared.resolve(badgeId: id, channelId: channelId)
             guard !url.isEmpty else { continue }
-            result.append(TwitchBadge(id: id, url: url))
+            result.append(TwitchBadge(id: id, url: url, channelId: room))
         }
         return result
     }
@@ -1411,6 +1443,7 @@ extension ChatService {
         if let id = irc.tags["source-id"], !id.isEmpty { message.sourceId = id }
         guard let room else { return }
         message.sourceRoomId = room
+        message.sourceBadges = irc.tags["source-badges"] ?? irc.badgesRaw
         fillSharedSource(&message)
     }
 
@@ -1461,15 +1494,14 @@ extension ChatService {
         sharedChat = session
         guard let session else {
             logger.info("CHAT", "Chat partagé terminé", "#\(channelName)")
+            updateSharedAssets([])
             return
         }
         let others = session.others(than: room)
         logger.info("CHAT", "Chat partagé", "#\(channelName) · avec \(others.map(\.login).joined(separator: ", "))")
-        // Badges des autres chaînes (abonnés, bits…), pour leurs messages.
-        let token = lastToken
-        for channel in others where before?.channel(channel.id) == nil {
-            Task { await BadgeService.shared.loadChannel(channelId: channel.id, token: token) }
-        }
+        // Emotes BTTV, FFZ, 7TV et badges (abonnés, bits…) des autres
+        // chaînes, pour leurs messages.
+        updateSharedAssets(others)
         // Messages arrivés avant la séance : leur chaîne d'origine.
         guard messages.contains(where: { $0.sourceRoomId != nil && $0.sourceName == nil }) else { return }
         var list = messages
@@ -1486,5 +1518,79 @@ extension ChatService {
         sharedChatRoom = ""
         sharedChatCheckedAt = .distantPast
         sharedChat = nil
+        updateSharedAssets([])
+    }
+
+    /// Chat fermé : la séance est oubliée (relue à la réouverture), les
+    /// emotes et badges des autres chaînes libérés.
+    func leaveSharedChat() { resetSharedChat() }
+
+    /// Emotes BTTV, FFZ, 7TV et badges des autres chaînes de la séance : lus
+    /// une fois par chaîne arrivée (rien pour la nôtre), libérés pour celles
+    /// qui sont parties. Les messages déjà reçus de chez elles sont relus.
+    private func updateSharedAssets(_ others: [SharedChatChannel]) {
+        let holder = sharedHolder
+        let gone = sharedAssets.subtracting(others.map(\.id))
+        if !gone.isEmpty {
+            sharedAssets.subtract(gone)
+            logger.info("CHAT", "Chat partagé : emotes et badges libérés", "\(gone.count) chaînes")
+            Task {
+                await EmoteService.shared.releaseSharedChannels(gone, holder: holder)
+                await BadgeService.shared.releaseSharedChannels(gone, holder: holder)
+            }
+        }
+        let token = lastToken
+        for channel in others where !sharedAssets.contains(channel.id) {
+            sharedAssets.insert(channel.id)
+            let id = channel.id, login = channel.login
+            Task { [weak self] in
+                await withTaskGroup(of: Void.self) { group in
+                    group.addTask { await EmoteService.shared.loadSharedChannel(channelId: id, channelName: login, holder: holder) }
+                    group.addTask { await BadgeService.shared.loadSharedChannel(channelId: id, token: token, holder: holder) }
+                }
+                guard let self, self.sharedAssets.contains(id) else { return }
+                await self.refreshSharedBadges(room: id)
+                // Déjà chargées (chaîne ouverte ailleurs) : pas d'avis du
+                // service d'emotes, les messages sont relus ici.
+                await self.refreshEmotes()
+            }
+        }
+    }
+
+    /// Badges de `room` arrivés après ses messages (historique, premiers
+    /// messages avant la séance) : relus depuis leurs badges bruts.
+    private func refreshSharedBadges(room: String) async {
+        let raws = Set([messages, pending.map(\.message)].joined().compactMap {
+            $0.sourceRoomId == room ? $0.sourceBadges : nil
+        })
+        guard !raws.isEmpty else { return }
+        var resolved: [String: [TwitchBadge]] = [:]
+        for raw in raws { resolved[raw] = await parseBadges(raw, channelId: room, from: room) }
+        func update(_ m: inout ChatMessage) -> Bool {
+            guard m.sourceRoomId == room, let raw = m.sourceBadges,
+                  let badges = resolved[raw], badges != m.badges else { return false }
+            m.badges = badges
+            return true
+        }
+        var list = messages, count = 0
+        for i in list.indices {
+            if update(&list[i]) { count += 1 }
+        }
+        if count > 0 { messages = list }
+        for i in pending.indices {
+            if update(&pending[i].message) { count += 1 }
+        }
+        if count > 0 { logger.info("CHAT", "Chat partagé : badges relus", "\(count) messages") }
+    }
+
+    /// « Recharger emotes et badges » : ceux des autres chaînes de la séance aussi.
+    func reloadSharedAssets() async {
+        let token = lastToken
+        for id in sharedAssets {
+            await EmoteService.shared.reloadSharedChannel(channelId: id, channelName: sharedChat?.channel(id)?.login ?? "")
+            await BadgeService.shared.reloadSharedChannel(channelId: id, token: token)
+            await refreshSharedBadges(room: id)
+        }
+        await refreshEmotes()
     }
 }
