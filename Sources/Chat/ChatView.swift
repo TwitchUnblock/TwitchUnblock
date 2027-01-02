@@ -72,6 +72,9 @@ struct ChatView: View {
     /// fil d'un message ni la fiche d'une emote ou d'un badge (les gestes
     /// arrivent dans un ordre variable, d'où ce délai).
     @State private var keyboardClosedAt = Date.distantPast
+    /// Follow du compte pour cette chaîne, pour l'avis au-dessus du champ :
+    /// nil tant qu'il n'a pas été lu (voir checkGateFollow).
+    @State private var gateFollow: ChatGateFollow? = nil
 
     @State private var emoteMatches: [TwitchEmote] = []   // autocomplétion en cours
     @State private var sentinelVisible = true   // le bas de la liste est-il visible ?
@@ -108,6 +111,35 @@ struct ChatView: View {
         chat.isConnected && chat.isAuthenticated &&
         !messageText.trimmingCharacters(in: .whitespaces).isEmpty &&
         messageText.count <= 500
+    }
+
+    /// Avis de ce qui empêche encore d'écrire (ChatGateLine) : pour un compte
+    /// qui écrit dans ce chat, une fois ses badges du salon reçus ; pas pour
+    /// la chaîne elle-même, ses modérateurs ni ses VIP, qui passent outre.
+    private var gateApplies: Bool {
+        guard canSendMessages, chat.isAuthenticated, let badges = chat.roomBadges else { return false }
+        let exempt = chat.isModerator || store.isOwnChannel(channelName)
+            || !badges.isDisjoint(with: ["broadcaster", "moderator", "lead_moderator", "vip"])
+        return !exempt
+    }
+
+    /// Bouton Suivre de l'avis : seulement quand l'app sait suivre la chaîne
+    /// sur Twitch (session web, statut lu : pas suivie) ; sinon le texte seul.
+    private var gateCanFollow: Bool {
+        store.twitchWebToken != nil && follow.localStore == nil && follow.isFollowing == false
+            && !store.isOwnChannel(channelName)
+    }
+
+    /// Fin de l'attente du mode lent après notre dernier message.
+    private var slowWaitEnd: Date? {
+        chat.lastMessageSentAt?.addingTimeInterval(TimeInterval(chat.roomModes.slowSeconds))
+    }
+
+    /// Relecture du follow quand ce qui la décide change (mode followers,
+    /// compte, chaîne).
+    private var gateFollowKey: String {
+        let minutes = chat.roomModes.followersMinutes.map { "\($0)" } ?? "-"
+        return "\(gateApplies)|\(minutes)|\(roomId ?? "")"
     }
 
     /// « En réponse à @untel » touché dans la liste : l'historique de la
@@ -1376,6 +1408,14 @@ struct ChatView: View {
             autocompleteBar
             if !style.translucent { Divider().background(Color.tBorder) }
             VStack(spacing: 4) {
+                if gateApplies {
+                    ChatGateLine(modes: chat.roomModes, follow: gateFollow,
+                                 slowUntil: slowWaitEnd,
+                                 subscriber: chat.roomBadges?.contains("subscriber") == true
+                                     || chat.roomBadges?.contains("founder") == true,
+                                 canFollow: gateCanFollow, followBusy: follow.busy,
+                                 onFollow: gateFollowNow, onSubscribe: openSubscribe)
+                }
                 roomModesLine
                 HStack(spacing: 6) {
 
@@ -1482,6 +1522,56 @@ struct ChatView: View {
             .padding(.bottom, style.showsChrome ? 10 : 6)
             .background(style.translucent ? Color.black.opacity(0.45) : Color.tCard)
         }
+        // Avis au-dessus du champ : follow lu à l'arrivée du mode followers,
+        // au focus du champ, et après un refus pour le follow.
+        .task(id: gateFollowKey) { checkGateFollow() }
+        .onChange(of: isInputFocused) { focused in
+            if focused { checkGateFollow() }
+        }
+        .onChange(of: chat.rejectionCount) { _ in
+            if chat.lastRejectionKey.hasPrefix("chat_rej_followers") { checkGateFollow(force: true) }
+        }
+        // Suivie entre-temps par le cœur du chat : le temps de follow part
+        // d'ici, sans attendre la relecture.
+        .onChange(of: follow.isFollowing) { on in
+            if on == true, gateFollow?.following == false {
+                gateFollow = ChatGateFollow(following: true, at: Date(), checked: Date())
+            }
+        }
+    }
+
+    /// Date du follow du compte pour cette chaîne (Helix), relue au plus
+    /// toutes les 5 s (1 s après un refus). Sans réponse (droit absent,
+    /// réseau) : `following` nil, pas d'avis pour le follow.
+    private func checkGateFollow(force: Bool = false) {
+        guard gateApplies, chat.roomModes.followersMinutes != nil,
+              let token = store.twitchToken, let me = store.twitchUserId, !me.isEmpty,
+              let broadcaster = roomId, !broadcaster.isEmpty else { return }
+        if let g = gateFollow, Date().timeIntervalSince(g.checked) < (force ? 1 : 5) { return }
+        gateFollow = ChatGateFollow(following: gateFollow?.following, at: gateFollow?.at, checked: Date())
+        Task { @MainActor in
+            let r = await getOwnFollow(token: token, userId: me, broadcasterId: broadcaster)
+            gateFollow = ChatGateFollow(following: r?.following, at: r?.at, checked: Date())
+        }
+    }
+
+    /// « Suivre » de l'avis : comme le cœur du chat (session web). Suivie à
+    /// l'instant, le temps de follow demandé commence.
+    private func gateFollowNow() {
+        guard gateCanFollow, !follow.busy else { return }
+        Task { @MainActor in
+            await follow.toggle(token: store.twitchWebToken)
+            guard follow.isFollowing == true else { return }
+            store.unhideChannel(channelName)
+            gateFollow = ChatGateFollow(following: true, at: Date(), checked: Date())
+        }
+    }
+
+    /// « S'abonner » de l'avis : la page d'abonnement de la chaîne sur Twitch.
+    private func openSubscribe() {
+        let login = channelName.lowercased()
+        let path = login.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? login
+        if let url = URL(string: "https://www.twitch.tv/subs/\(path)") { UIApplication.shared.open(url) }
     }
 
     /// Lecture seule : Twitch refuse le compte dans ce chat (banni), le chat
@@ -2065,5 +2155,140 @@ private final class FirstResume {
         cont = nil
         lock.unlock()
         c?.resume(returning: value)
+    }
+}
+
+// MARK: – Avis au-dessus du champ
+/// Follow du compte pour la chaîne du chat, lu par Helix (ChatView).
+struct ChatGateFollow: Equatable {
+    /// nil : Twitch n'a pas répondu (droit absent, réseau), pas d'avis.
+    var following: Bool?
+    var at: Date?
+    /// Dernière lecture : relue au plus toutes les 5 s.
+    var checked: Date
+}
+
+/// Ce qui empêche encore d'écrire, dit avant d'écrire, une ligne à la fois
+/// et dans cet ordre : pas follower en mode followers, temps de follow qui
+/// reste, chat réservé aux abonnés sans badge d'abonné ou de fondateur,
+/// attente du mode lent après un message. Vue à part : pendant un compte à
+/// rebours, seule elle se redessine chaque seconde, pas tout le chat.
+private struct ChatGateLine: View {
+    let modes: ChatRoomModes
+    let follow: ChatGateFollow?
+    let slowUntil: Date?
+    let subscriber: Bool
+    let canFollow: Bool
+    let followBusy: Bool
+    let onFollow: () -> Void
+    let onSubscribe: () -> Void
+
+    @EnvironmentObject private var store: AppStore
+
+    private enum Gate {
+        case follow, wait(Int), subs, slow(Int)
+    }
+
+    private func gate(at now: Date) -> Gate? {
+        if let minutes = modes.followersMinutes, let f = follow {
+            if f.following == false { return .follow }
+            if f.following == true, minutes > 0, let at = f.at {
+                let left = at.addingTimeInterval(TimeInterval(minutes * 60)).timeIntervalSince(now)
+                if left > 0 { return .wait(Int(left.rounded(.up))) }
+            }
+        }
+        if modes.subsOnly && !subscriber { return .subs }
+        if modes.slowSeconds > 0, let until = slowUntil {
+            let left = until.timeIntervalSince(now)
+            if left > 0 { return .slow(Int(left.rounded(.up))) }
+        }
+        return nil
+    }
+
+    /// Compte à rebours en cours (temps de follow, mode lent).
+    private func ticks(_ g: Gate?) -> Bool {
+        switch g {
+        case .some(.wait(_)), .some(.slow(_)): return true
+        default: return false
+        }
+    }
+
+    var body: some View {
+        if ticks(gate(at: Date())) {
+            TimelineView(.periodic(from: Date(), by: 1)) { context in
+                line(gate(at: context.date))
+            }
+        } else {
+            line(gate(at: Date()))
+        }
+    }
+
+    @ViewBuilder private func line(_ g: Gate?) -> some View {
+        if let g {
+            HStack(spacing: 6) {
+                Image(systemName: icon(g)).font(.system(size: 11, weight: .bold))
+                Text(text(g))
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let a = action(g) {
+                    Button(action: a.run) {
+                        Text(a.title)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Color.tPrimary)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(a.busy)
+                    .opacity(a.busy ? 0.5 : 1)
+                }
+            }
+            .foregroundColor(.tWarning)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color.tWarning.opacity(0.14))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private func icon(_ g: Gate) -> String {
+        switch g {
+        case .follow: return "person.2.fill"
+        case .wait:   return "clock"
+        case .subs:   return "star.fill"
+        case .slow:   return "tortoise.fill"
+        }
+    }
+
+    private func text(_ g: Gate) -> String {
+        switch g {
+        case .follow:
+            return store.t("chat_gate_follow")
+        case .wait(let s):
+            return store.t("chat_gate_wait")
+                .replacingOccurrences(of: "{d}", with: ChatRoomModes.seconds(s, lang: store.lang))
+        case .subs:
+            return store.t("chat_gate_subs")
+        case .slow(let s):
+            return store.t("chat_gate_slow").replacingOccurrences(of: "{s}", with: "\(s)")
+        }
+    }
+
+    /// Bouton de la ligne : Suivre (quand l'app sait suivre sur Twitch),
+    /// S'abonner (page d'abonnement de Twitch) ; rien pour les attentes.
+    private func action(_ g: Gate) -> (title: String, busy: Bool, run: () -> Void)? {
+        switch g {
+        case .follow:
+            guard canFollow else { return nil }
+            return (title: store.t("follow"), busy: followBusy, run: onFollow)
+        case .subs:
+            return (title: store.t("chat_gate_sub_btn"), busy: false, run: onSubscribe)
+        default:
+            return nil
+        }
     }
 }

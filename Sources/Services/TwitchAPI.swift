@@ -2862,6 +2862,30 @@ func getFollowedLogins(token: String, userId: String) async -> [String]? {
     return logins
 }
 
+/// Le compte suit-il cette chaîne, et depuis quand ? Même point d'accès et
+/// même jeton que la liste des suivies (Helix, droit user:read:follows),
+/// pour une seule chaîne. nil si Twitch ne répond pas (droit absent, réseau).
+func getOwnFollow(token: String, userId: String, broadcasterId: String) async -> (following: Bool, at: Date?)? {
+    guard let uid = userId.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+          let bid = broadcasterId.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+          let url = URL(string: "https://api.twitch.tv/helix/channels/followed?user_id=\(uid)&broadcaster_id=\(bid)")
+    else { return nil }
+    var req = URLRequest(url: url, timeoutInterval: 15)
+    req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    req.setValue(kHelixClientID, forHTTPHeaderField: "Client-Id")
+    guard let (data, resp) = try? await URLSession.shared.tracedData(for: req) else {
+        logger.warn("HELIX", "Follow de la chaîne : pas de réponse (réseau)", nil)
+        return nil
+    }
+    let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+    guard status == 200, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        logger.warn("HELIX", "Follow de la chaîne refusé", "HTTP \(status)")
+        return nil
+    }
+    guard let first = (json["data"] as? [[String: Any]])?.first else { return (false, nil) }
+    return (true, parseTwitchDate(first["followed_at"] as? String))
+}
+
 // MARK: – Catégories suivies (compte Twitch, session web)
 /// Catégories suivies sur Twitch. Demande la session web (cookie auth-token) :
 /// Helix n'a pas d'équivalent. nil si indisponible.

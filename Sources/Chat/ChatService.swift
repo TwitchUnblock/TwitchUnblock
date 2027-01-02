@@ -128,6 +128,15 @@ final class ChatService: NSObject, ObservableObject {
     /// « vip »… du USERSTATE) ; nil tant que Twitch ne les a pas donnés (sans
     /// compte, en lecture seule). Points de chaîne : message en mode abonnés.
     @Published private(set) var roomBadges: Set<String>? = nil
+    /// Dernier message parti de ce compte (pas une commande) : l'attente du
+    /// mode lent, dite au-dessus du champ, part de là. Oublié quand Twitch
+    /// refuse un envoi : rien n'est parti, pas d'attente.
+    @Published private(set) var lastMessageSentAt: Date? = nil
+    /// Refus d'un envoi par Twitch (NOTICE), comptés : l'avis au-dessus du
+    /// champ se remet à jour (follow relu après un refus pour le follow).
+    @Published private(set) var rejectionCount = 0
+    /// Clé du texte du dernier refus (« chat_rej_followers »…).
+    private(set) var lastRejectionKey = ""
 
     private func noteChatter(_ m: ChatMessage) {
         let login = m.userName.lowercased()
@@ -521,6 +530,7 @@ final class ChatService: NSObject, ObservableObject {
             backgroundBatch.removeAll()   // sinon rendus dans le chat suivant
             releaseTask?.cancel(); releaseTask = nil
             deletedIds = [:]; bannedUsers = [:]; purgedAt = nil
+            lastMessageSentAt = nil
         }
         reconnectTask?.cancel(); reconnectTask = nil
         presentUsers.removeAll()
@@ -606,6 +616,8 @@ final class ChatService: NSObject, ObservableObject {
         let echoId: String? = sanitized.hasPrefix("/") && !isMe ? nil : "local-\(UUID().uuidString)"
         sentEchoes.append((id: echoId, at: Date()))
         if sentEchoes.count > 20 { sentEchoes.removeFirst(sentEchoes.count - 20) }
+        // Un message (« /me » compris) : le mode lent compte à partir d'ici.
+        if echoId != nil { lastMessageSentAt = Date() }
         guard let echoId else { return true }
         let shownText = isMe ? String(sanitized.dropFirst(4)) : sanitized
         var tokens = await tokenizeText(shownText, channelId: channelId)
@@ -1042,6 +1054,9 @@ final class ChatService: NSObject, ObservableObject {
         if let key = Self.rejectionKeys[msgId] ?? (msgId.hasPrefix("msg_") ? "chat_rej_generic" : nil) {
             logger.warn("CHAT", "Message refusé : \(msgId)", text)
             removeRecentEcho()
+            lastMessageSentAt = nil
+            lastRejectionKey = key
+            rejectionCount &+= 1
             let minutes = roomModes.followersMinutes ?? 0
             insertSystemMessage(translate(key, lang)
                 .replacingOccurrences(of: "{d}", with: minutes > 0 ? ChatRoomModes.duration(minutes, lang: lang) : "")

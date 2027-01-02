@@ -1415,7 +1415,16 @@ iPhone apps.
   mode, verified account…); the channel's chat rules to accept before your
   first message, like on Twitch; and when Twitch refuses a message, it's
   removed and the reason shown in your language instead of looking sent;
-  banned from the chat, it switches to read-only (see above).
+  banned from the chat, it switches to read-only (see above). 🧪 Signed in,
+  one more line above the message box says what still stops you from
+  writing, one thing at a time: not following a followers-only chat (with a
+  **Follow** button when the web session lets the app follow on Twitch), the
+  follow time still to wait (counted down to the second, from the date
+  Twitch gives for your follow, read again at most every 5 seconds), a
+  subscribers-only chat without a sub badge (with **Subscribe**, which opens
+  the channel's Twitch sub page), and the slow mode wait after a message.
+  Not for the channel itself, its moderators or its VIPs; no follow line if
+  Twitch doesn't answer.
 * 🧭 **Guided tour** — at first launch the app asks for your language, then
   walks you through the real screens, with a veil and a bubble on each part.
   Replay it anytime from Settings → About → **Replay the tutorial**.
