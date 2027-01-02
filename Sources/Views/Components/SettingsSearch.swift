@@ -36,7 +36,7 @@ struct SettingsSearchEntry: Identifiable {
              ("account_web", "account_web_sub"), ("tvpair_title", "")),
         toggle(.account, "cfg_sync_settings"),
         card(.general, "language", ("app_language", ""), ("text_size", "text_size_sub"), ("top_lang", "top_lang_sub")),
-        toggle(.general, "home_list", "show_recent", "cfg_recommendations", "discover_reco"),
+        toggle(.general, "home_list", "settings_show_tags", "show_recent", "cfg_recommendations", "discover_reco"),
         card(.general, "cust_title", ("cust_title", "cust_sub")),
         card(.general, "hidden_title", ("hidden_title", "hidden_sub")),
         card(.general, "appearance", ("accent_color", ""), ("background_theme", ""), ("app_icon", "app_icon_sub"),

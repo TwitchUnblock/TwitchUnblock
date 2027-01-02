@@ -32,7 +32,9 @@ private struct Thumbnail: View {
 
 // MARK: – Tags d'un live
 /// Tags de la chaîne (langue comprise), comme sous les cartes de Twitch : une
-/// seule ligne ; ceux qui ne tiennent pas sont omis, pas tronqués.
+/// seule ligne ; ceux qui ne tiennent pas sont omis, pas tronqués. Les
+/// cartes ne le posent pas quand « Afficher les tags » est coupé
+/// (AppStore.showStreamTags).
 struct TagChips: View {
     let tags: [String]
 
@@ -172,13 +174,16 @@ struct StreamCardView: View {
                             .lineLimit(1)
                     }
 
-                    if !stream.tags.isEmpty {
+                    if store.showStreamTags && !stream.tags.isEmpty {
                         TagChips(tags: stream.tags).padding(.top, 2)
                     }
                 }
                 // Place des tags réservée sur toutes les cartes : la grille
-                // reste alignée, qu'un live en ait ou non.
-                .frame(height: cardTextHeight + 14 * TType.ratio(12) + 22, alignment: .top)
+                // reste alignée, qu'un live en ait ou non. Tags coupés
+                // (Réglages → Général) : plus de place pour eux, sur toutes
+                // les cartes à la fois.
+                .frame(height: cardTextHeight + 14 * TType.ratio(12) + (store.showStreamTags ? 22 : 0),
+                       alignment: .top)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(TSpace.md)
             }
@@ -848,7 +853,7 @@ struct StreamRowView: View {
                             }
                         }
                     }
-                    if !stream.tags.isEmpty {
+                    if store.showStreamTags && !stream.tags.isEmpty {
                         TagChips(tags: stream.tags).padding(.top, 2)
                     }
                 }

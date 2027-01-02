@@ -21,6 +21,8 @@ enum SettingsNews: String, CaseIterable {
     case blurBars = "blur_bars"
     /// Recommandations de Twitch : pour toi, regardent aussi (général).
     case recommendations = "recommendations"
+    /// Afficher les tags sous le titre des lives (général).
+    case showTags = "show_tags"
 
     var page: SettingsView.Page {
         switch self {
@@ -28,6 +30,7 @@ enum SettingsNews: String, CaseIterable {
         case .appIcon:  return .general
         case .blurBars: return .player
         case .recommendations: return .general
+        case .showTags: return .general
         }
     }
     var changed: Bool { self == .adBackup }
@@ -40,6 +43,7 @@ enum SettingsNews: String, CaseIterable {
         case .appIcon:  return !AppIconChoice.blocked && AppIconChoice.offered.contains(.twitch)
         case .blurBars: return true
         case .recommendations: return true
+        case .showTags: return true
         }
     }
 

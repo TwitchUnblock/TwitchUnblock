@@ -957,6 +957,13 @@ final class AppStore: ObservableObject {
     @Published var homeListLayout: Bool = false {
         didSet { UserDefaults.standard.set(homeListLayout, forKey: "cfg_home_list") }
     }
+    /// Tags sous le titre des lives (cartes, liste, Découvrir). Coupés, leurs
+    /// puces et la place gardée pour elles dans la grille disparaissent ; le
+    /// filtre par tag, la recherche et les tags masqués restent. Propre à
+    /// l'appareil : hors de la synchro des réglages.
+    @Published var showStreamTags: Bool = true {
+        didSet { UserDefaults.standard.set(showStreamTags, forKey: "cfg_show_tags") }
+    }
     /// Recherche : raccourcis vers les dernières chaînes ouvertes.
     @Published var showRecentChannels: Bool = true {
         didSet { UserDefaults.standard.set(showRecentChannels, forKey: "cfg_recent") }
@@ -1398,6 +1405,7 @@ final class AppStore: ObservableObject {
             ud.set(true, forKey: "onboarding_done")
         }
         homeListLayout     = ud.bool(forKey: "cfg_home_list")
+        showStreamTags     = ud.object(forKey: "cfg_show_tags") as? Bool ?? true
         showRecentChannels = ud.object(forKey: "cfg_recent") as? Bool ?? true
         showRecommendations = ud.object(forKey: "cfg_recommendations") as? Bool ?? true
         discoverRecommended = ud.bool(forKey: "cfg_discover_recommended")

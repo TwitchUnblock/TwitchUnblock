@@ -1367,4 +1367,6 @@ let kJapaneseStrings: [String: String] = [
     "recs_also_watch": "{c}の視聴者はこちらも視聴中",
     "cfg_recommendations": "おすすめ",
     "cfg_recommendations_sub": "ホームのフォローしたチャンネルの下に「あなたへのおすすめライブチャンネル」（ウェブセッションがあればアカウントに合わせたもの）を、チャンネルページとプレーヤー（配信タイトルをタップ）に「…の視聴者はこちらも視聴中」を表示します。オフにすると、Twitchには何も問い合わせません。",
+    "settings_show_tags": "タグを表示",
+    "settings_show_tags_sub": "配信タイトルの下に表示します。非表示にしたタグは表示されません。",
 ]

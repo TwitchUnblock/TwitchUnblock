@@ -1103,7 +1103,7 @@ iPhone apps.
   Errors and empty lists have **Retry** / pull to refresh.
 * 🗂️ **Followed categories your way** — Settings → General → Customize the app → Followed categories: **Compact** covers (3 per row on iPhone, more on a wider screen) and the order (most watched first, as before, or A → Z).
 * 🏷 **Stream tags** — language, DropsEnabled… under each live stream, like on
-  Twitch.
+  Twitch. 🧪 Settings → General → **Show tags** (on by default) hides them.
 * 🔍 **Search** — type anything and the results come in tabs, like Twitch's
   results page: **Channels** (live ones first, with viewers or followers),
   **Categories**, **Live** (streams whose title, tags, category or name
@@ -1610,6 +1610,7 @@ This page is hidden, like Drops and Channel points, while “No Twitch account�
 - **App language** (*Langue de l'app*) — default: English · The app's language: Français, English, Español, Русский, Italiano, 日本語, 繁體中文 or العربية 🧪 (Arabic: text only, the layout stays left to right; the tour at first launch asks too). Russian, Italian, Japanese and Traditional Chinese are translated with AI and come with a **Report a translation mistake** (*Signaler une erreur de traduction*) button.
 - **Top streams** (*Top des lives*) — default: Device (your device's language) · Streamer language used by Top streams on Home and by Discover. Pick a language or keep your device's. Synced with your Twitch account (Sync my settings).
 - **Streams as a list** (*Lives en liste*) — off by default · Shows live streams in a list like on Twitch (thumbnail on the left) instead of a grid, on Home, in categories and in search. The grid/list button on Home switches it too.
+- **Show tags** (*Afficher les tags*) 🧪 — on by default · The tags under each live's title, in the grid, in the list and in Discover. Turned off, they leave every live at once, and so does the room kept for them in the grid (the cards stay aligned). The tag filter in Top and categories, search, hidden tags and long-press → Hide the “…” tag keep working. Stays on this device (not synced). In the backup file.
 - **Recent Streamers** (*Streamers récents*) — on by default · Shortcuts in Search to the channels you opened last. Turned off, opened channels are no longer remembered. Synced with your Twitch account (Sync my settings).
 - **Recommendations** (*Recommandations*) — on by default · “Live channels for you” under your followed channels on Home (your account's own with the web session, otherwise generic ones in the app's language), and “…'s viewers also watch” on a channel page and in a live's card in the player (tap its title). Turned off, both lists disappear and nothing is requested from Twitch. Kept in the backup file. 🧪
 - **Recommended in Discover** (*Recommandées dans Découvrir*) 🧪 — off by default, shown while Recommendations is on · The channels Twitch recommends to you come first in Discover's Live feed, before the top streams. In the backup file.

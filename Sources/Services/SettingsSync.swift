@@ -73,6 +73,8 @@ enum SettingsSync {
     ///    ios_chatBadgeScale, ios_chatEmoteScale, ios_chatWidthRatio) :
     ///    apparence, selon l'écran ;
     ///  - ios_textSize : taille du texte de l'app, selon l'écran ;
+    ///  - ios_showTags : tags sous le titre des lives, choisis sur chaque
+    ///    appareil ;
     ///  - ios_immersivePlayer : le lecteur natif sert de repli sur un appareil ;
     ///  - ios_pipOnLeave : PiP en quittant le lecteur, selon l'écran (téléphone,
     ///    iPad) ;

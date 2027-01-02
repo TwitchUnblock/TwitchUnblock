@@ -55,6 +55,7 @@
  "Image dans l'image coupée : mode multitâche de LiveContainer": ["Picture in Picture off: LiveContainer multitasking mode", "Imagen en imagen desactivada: modo multitarea de LiveContainer", "Картинка в картинке отключена: многозадачный режим LiveContainer"],
  "Relais refusé par le réseau (filtre DNS ?)": ["Relay refused by the network (DNS filter?)", "Relé rechazado por la red (¿filtro DNS?)", "Ретранслятор отклонён сетью (DNS-фильтр?)"],
  "Tags masqués": ["Hidden tags", "Etiquetas ocultas", "Скрытые теги"],
+ "Tags des lives": ["Stream tags", "Etiquetas de los directos", "Теги трансляций"],
  "— rien n'est envoyé": ["— nothing is sent", "— no se envía nada", "— ничего не отправляется"],
  "— signée «": ["— signed «", "— firmada «", "— подписана «"],
  "— total:": ["— total:", "— total:", "— всего:"],

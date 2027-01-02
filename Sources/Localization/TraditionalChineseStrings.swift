@@ -1368,4 +1368,6 @@ let kTraditionalChineseStrings: [String: String] = [
     "recs_also_watch": "{c} 的觀眾也在看",
     "cfg_recommendations": "推薦",
     "cfg_recommendations_sub": "在首頁你追隨的頻道下方顯示「為你特選的 Live 頻道」（有網頁工作階段時依你的帳號推薦），並在頻道頁面與播放器中（點一下直播標題）顯示「… 的觀眾也在看」。關閉後，不會向 Twitch 要求任何內容。",
+    "settings_show_tags": "顯示標籤",
+    "settings_show_tags_sub": "顯示在直播標題下方。已隱藏的標籤仍會隱藏。",
 ]

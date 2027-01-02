@@ -1385,6 +1385,8 @@ private let translations: [Lang: [String: String]] = [
         "recs_also_watch": "Les spectateurs de {c} regardent aussi",
         "cfg_recommendations": "Recommandations",
         "cfg_recommendations_sub": "« Chaînes live pour toi » sous tes suivis dans l'accueil (celles de ton compte avec la session web), et « Les spectateurs de … regardent aussi » sur la page d'une chaîne et dans le lecteur, en touchant le titre du direct. Coupé, rien n'est demandé à Twitch.",
+        "settings_show_tags": "Afficher les tags",
+        "settings_show_tags_sub": "Sous le titre des lives. Les tags masqués le restent.",
     ],
     .en: [
         "title": "Watch Twitch No Sub",
@@ -2398,6 +2400,8 @@ private let translations: [Lang: [String: String]] = [
         "recs_also_watch": "{c}'s viewers also watch",
         "cfg_recommendations": "Recommendations",
         "cfg_recommendations_sub": "“Live channels for you” under your followed channels on Home (your account's own with the web session), and “…'s viewers also watch” on a channel page and in the player, by tapping the live's title. Off, nothing is requested from Twitch.",
+        "settings_show_tags": "Show tags",
+        "settings_show_tags_sub": "Under each live's title. Hidden tags stay hidden.",
     ],
     .es: [
         "title": "Ver Twitch sin Sub",
@@ -3411,6 +3415,8 @@ private let translations: [Lang: [String: String]] = [
         "recs_also_watch": "Los espectadores de {c} también ven",
         "cfg_recommendations": "Recomendaciones",
         "cfg_recommendations_sub": "«Canales en directo para ti» bajo tus canales seguidos en Inicio (los de tu cuenta con la sesión web), y «Los espectadores de … también ven» en la página de un canal y en el reproductor, tocando el título del directo. Desactivado, no se pide nada a Twitch.",
+        "settings_show_tags": "Mostrar etiquetas",
+        "settings_show_tags_sub": "Bajo el título de cada directo. Las etiquetas ocultas siguen ocultas.",
     ],
     // Russe : dans son propre fichier (Localization/RussianStrings.swift).
     .ru: kRussianStrings,

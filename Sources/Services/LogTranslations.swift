@@ -843,6 +843,7 @@ enum LogTranslator {
         "Synchronisation des réglages": ["Settings sync", "Sincronización de los ajustes", "Синхронизация настроек"],
         "Système de raid": ["Raid system", "Sistema de raid", "Рейды"],
         "Tâche de fond refusée au lancement": ["Background task refused at launch", "Tarea en segundo plano rechazada al iniciar", "Фоновая задача отклонена при запуске"],
+        "Tags des lives": ["Stream tags", "Etiquetas de los directos", "Теги трансляций"],
         "Tags masqués": ["Hidden tags", "Etiquetas ocultas", "Скрытые теги"],
         "taille du système": ["system size", "tamaño del sistema", "системный размер"],
         "Taille du texte": ["Text size", "Tamaño del texto", "Размер текста"],

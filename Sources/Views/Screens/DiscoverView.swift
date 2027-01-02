@@ -761,7 +761,8 @@ private struct DiscoverLivePage: View {
                 Text(stream.title)
                     .font(.tSystem(size: 14)).foregroundColor(.white.opacity(0.9)).lineLimit(2)
             }
-            let tags = stream.tags.prefix(3)
+            // Rien quand « Afficher les tags » est coupé (Réglages → Général).
+            let tags = store.showStreamTags ? stream.tags.prefix(3) : []
             if !tags.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(Array(tags), id: \.self) { t in

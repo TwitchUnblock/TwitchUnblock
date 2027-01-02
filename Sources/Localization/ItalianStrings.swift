@@ -1366,4 +1366,6 @@ let kItalianStrings: [String: String] = [
     "recs_also_watch": "Gli spettatori di {c} guardano anche",
     "cfg_recommendations": "Raccomandazioni",
     "cfg_recommendations_sub": "«Canali live per te» sotto i canali che segui nella Home (quelli del tuo account con la sessione web), e «Gli spettatori di … guardano anche» nella pagina di un canale e nel lettore, toccando il titolo della diretta. Disattivato, non viene chiesto nulla a Twitch.",
+    "settings_show_tags": "Mostra i tag",
+    "settings_show_tags_sub": "Sotto il titolo delle live. I tag nascosti restano nascosti.",
 ]
