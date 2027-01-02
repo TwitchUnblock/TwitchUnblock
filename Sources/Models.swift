@@ -46,6 +46,9 @@ struct VariantInfo: Equatable {
     let height: Int
     let fps: Double
     let bandwidth: Int
+    /// CODECS de la liste maîtresse (« avc1.4D402A,mp4a.40.2 ») : affichés
+    /// par « Statistiques vidéo ». nil quand le Worker donne les variantes.
+    var codecs: String? = nil
 }
 
 struct VodData: Identifiable {

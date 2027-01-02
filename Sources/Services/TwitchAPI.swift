@@ -101,7 +101,8 @@ func parseMaster(_ content: String, baseURL: URL? = nil) -> MasterPlaylist {
                 .flatMap { $0.split(separator: "x").last }.flatMap { Int($0) } ?? 0
             variants[quality] = VariantInfo(height: height,
                                             fps: m3u8Plain(line, "FRAME-RATE").flatMap { Double($0) } ?? 0,
-                                            bandwidth: m3u8Plain(line, "BANDWIDTH").flatMap { Int($0) } ?? 0)
+                                            bandwidth: m3u8Plain(line, "BANDWIDTH").flatMap { Int($0) } ?? 0,
+                                            codecs: m3u8Attr(line, "CODECS"))
         }
     }
     return (links, variants)

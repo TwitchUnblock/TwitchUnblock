@@ -57,6 +57,15 @@ struct PlayerMenuSheet: View {
     var clipToVodDetail: String? = nil
     /// Clip : le télécharger (feuille de partage d'iOS).
     var onDownloadClip: (() -> Void)? = nil
+    /// Sous-titres codés trouvés dans le direct (« CC1 »…) : la section
+    /// n'apparaît que s'il y en a. `captionSelected` : celle qui s'affiche
+    /// (nil : désactivés). "" à `onSelectCaption` : les désactiver.
+    var captionTracks: [String] = []
+    var captionSelected: String? = nil
+    var onSelectCaption: (String) -> Void = { _ in }
+    /// « Statistiques vidéo » : panneau posé sur l'image (nil : masqué).
+    var onVideoStats: (() -> Void)? = nil
+    var videoStatsOn = false
 
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -196,6 +205,36 @@ struct PlayerMenuSheet: View {
                         divider
                     }
 
+                    // Sous-titres : seulement quand le direct en envoie.
+                    if !captionTracks.isEmpty {
+                        HStack(spacing: TSpace.md) {
+                            Image(systemName: "captions.bubble")
+                                .font(.system(size: 15)).foregroundColor(.tPrimary)
+                                .frame(width: 24)
+                            Text(store.t("captions")).font(.tCardTitle).foregroundColor(.tText)
+                            Spacer()
+                        }
+                        .padding(.horizontal, TSpace.lg)
+                        .padding(.top, TSpace.md)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: TSpace.sm) {
+                                TChip(title: store.t("captions_off"), isOn: captionSelected == nil) {
+                                    onSelectCaption("")
+                                }
+                                ForEach(captionTracks, id: \.self) { track in
+                                    TChip(title: track, isOn: captionSelected == track) {
+                                        onSelectCaption(track)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, TSpace.lg)
+                        }
+                        .padding(.vertical, TSpace.sm)
+
+                        divider
+                    }
+
                     if isDvr {
                         row(icon: "dot.radiowaves.left.and.right",
                             title: store.t("back_to_live"),
@@ -250,6 +289,12 @@ struct PlayerMenuSheet: View {
 
                     if let onCreateClip {
                         row(icon: "scissors", title: store.t("clip_create"), action: onCreateClip)
+                        divider
+                    }
+
+                    if let onVideoStats {
+                        row(icon: "chart.bar.xaxis", title: store.t("stats_title"),
+                            detail: videoStatsOn ? "✓" : nil, action: onVideoStats)
                         divider
                     }
 

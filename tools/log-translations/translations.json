@@ -919,5 +919,11 @@
   "Relais sans réponse, gardé : réseau absent": ["Relay didn't answer, kept: no network", "Relé sin respuesta, conservado: sin red", "Ретранслятор не ответил, оставлен: нет сети"],
   "Un chat sous chaque vidéo": ["A chat under each video", "Un chat bajo cada vídeo", "Чат под каждым видео"],
   "Un seul chat à côté de la mosaïque": ["A single chat next to the mosaic", "Un solo chat junto al mosaico", "Один чат рядом с мозаикой"],
-  "VODs de \"": ["VODs of \"", "VOD de \"", "Записи \""]
+  "VODs de \"": ["VODs of \"", "VOD de \"", "Записи \""],
+  "désactivés": ["off", "desactivados", "выкл."],
+  "Sous-titres": ["Captions", "Subtítulos", "Субтитры"],
+  "Sous-titres : aucune piste dans l'élément": ["Captions: no track in the item", "Subtítulos: ninguna pista en el elemento", "Субтитры: в элементе нет дорожки"],
+  "Sous-titres affichés": ["Captions shown", "Subtítulos mostrados", "Субтитры показаны"],
+  "Sous-titres sondés": ["Captions probed", "Subtítulos sondeados", "Субтитры проверены"],
+  "Sous-titres trouvés dans le direct": ["Captions found in the live", "Subtítulos encontrados en el directo", "В трансляции найдены субтитры"]
 }

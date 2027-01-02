@@ -5,6 +5,8 @@ import Foundation
 typealias QualityLinks = [String: String]
 struct PlaylistTestLogger {
     func info(_ category: String, _ message: String, _ detail: String? = nil) {}
+    func warn(_ category: String, _ message: String, _ detail: String? = nil) {}
+    func debug(_ category: String, _ message: String, _ detail: String? = nil) {}
     func trace(_ category: String, _ message: @autoclosure () -> String, _ detail: @autoclosure () -> String? = nil) {}
     func step(_ category: String, _ message: String, _ detail: String? = nil) {}
     func mark(_ what: StaticString) {}

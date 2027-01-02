@@ -53,6 +53,14 @@ struct TVPlayerScreen: View {
                         .padding(.top, 60)
                         .allowsHitTesting(false)
                     }
+                    // « Statistiques vidéo » (menu Lecture de la barre).
+                    .overlay(alignment: .topLeading) {
+                        if model.showStats {
+                            TVVideoStats(sampler: model.stats, session: session)
+                                .padding(.top, 60).padding(.leading, 80)
+                                .allowsHitTesting(false)
+                        }
+                    }
             } else if let error = model.error {
                 VStack(spacing: 40) {
                     Text(error).font(.title3).multilineTextAlignment(.center)
@@ -146,6 +154,14 @@ final class TVPlayerModel: ObservableObject {
     private var itemFailed = false
     private var lastAutoRetry: Date?
     private var retryTask: Task<Void, Never>?
+
+    /// Sous-titres codés trouvés dans le direct (LiveCaptions.probe) : menu
+    /// « Sous-titres » de la barre, seulement s'il y en a.
+    @Published private(set) var captionTracks: [String] = []
+    private var captionTask: Task<Void, Never>?
+    /// « Statistiques vidéo » : panneau posé sur l'image, relu chaque seconde.
+    @Published private(set) var showStats = false
+    let stats = VideoStatsSampler()
 
     /// Avis passager par-dessus la lecture (source qui ne répond pas…).
     @Published private(set) var notice: String?
@@ -275,8 +291,11 @@ final class TVPlayerModel: ObservableObject {
             variants = data.variants
             mainQuality = nil
             adBackup.begin(AdStream(links: links, variants: variants, source: data.source))
+            probeCaptions()
         case .vod(let id, let videoTitle, _):
             isLive = false
+            captionTask?.cancel()
+            captionTracks = []
             title = videoTitle
             subtitle = ""
             vodId = id
@@ -344,7 +363,14 @@ final class TVPlayerModel: ObservableObject {
     /// (Re)lance la qualité choisie, à `seconds` pour une VOD. `play` : false
     /// pour rester en pause (qualité changée pendant une pause).
     private func start(at seconds: Double, play: Bool = true) {
-        guard let link = links[quality], let url = URL(string: link) else { return }
+        guard var link = links[quality] else { return }
+        // Sous-titres voulus et trouvés : la liste maîtresse qui les déclare.
+        if isLive, !isAudioQuality(quality), !isAutoQuality(quality),
+           let track = LiveCaptions.pick(captionTracks, choice: LiveCaptions.choice) {
+            link = LiveCaptions.wrap(link, track: track)
+        }
+        guard let url = URL(string: link) else { return }
+        refreshStats()
         // Étapes notées (journal détaillé, et dernière étape d'un « Fil
         // principal bloqué »), comme sur l'iPhone.
         let began = Date()
@@ -446,6 +472,64 @@ final class TVPlayerModel: ObservableObject {
         p.play()
     }
 
+    /// Sous-titres du direct : sondés sur la qualité la plus légère, vite au
+    /// début puis toutes les 2 min (sept fois au plus), comme l'iPhone.
+    /// Trouvés et voulus : la qualité en cours est relancée avec eux.
+    private func probeCaptions() {
+        captionTask?.cancel()
+        captionTracks = []
+        let video = links.keys.filter { !isAudioQuality($0) && !isAutoQuality($0) }
+        let variants = self.variants
+        guard let key = video.min(by: { qualityHeight($0, among: video, variants: variants)
+                                        < qualityHeight($1, among: video, variants: variants) }),
+              let link = links[key] else { return }
+        captionTask = Task { [weak self] in
+            for delay in [4, 30, 120, 120, 120, 120, 120] {
+                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                let found = await LiveCaptions.probe(link)
+                guard !Task.isCancelled, let self else { return }
+                if !found.isEmpty {
+                    logger.info("TV/LECTEUR", "Sous-titres trouvés dans le direct", found.joined(separator: ", "))
+                    self.captionTracks = found
+                    if LiveCaptions.pick(found, choice: LiveCaptions.choice) != nil {
+                        self.start(at: 0, play: (self.player?.rate ?? 1) != 0)
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    /// Sous-titres choisis dans la barre ("" : désactivés), retenus ; le
+    /// direct repart avec ou sans eux.
+    func setCaption(_ track: String) {
+        guard track != LiveCaptions.choice else { return }
+        logger.settingChanged("Sous-titres", value: track.isEmpty ? "désactivés" : track)
+        LiveCaptions.choice = track
+        guard isLive else { return }
+        start(at: 0, play: (player?.rate ?? 1) != 0)
+    }
+
+    /// Statistiques vidéo affichées ou masquées (menu de la barre).
+    func toggleStats() {
+        showStats.toggle()
+        refreshStats()
+    }
+
+    /// Ce que le panneau doit savoir de la lecture en cours ; relevé lancé
+    /// ou arrêté avec lui.
+    private func refreshStats() {
+        stats.isLive = isLive
+        stats.variant = variants[quality]
+        if let id = liveSource, isLive {
+            stats.source = session?.liveSourceName(id) ?? id
+        } else if let url = links[quality].flatMap({ URL(string: $0) }) {
+            stats.source = (VodUnmuteLoader.unwrap(LivePlaylistRewriter.unwrap(url)) ?? url).host ?? ""
+        }
+        if showStats, let player { stats.start(player: player) } else { stats.stop() }
+    }
+
     func stop() {
         // Lecteur fermé : une fin d'interruption ne doit plus le relancer.
         interruptions = nil
@@ -454,6 +538,9 @@ final class TVPlayerModel: ObservableObject {
         itemFailed = false
         silenceTask?.cancel()
         silenceTask = nil
+        captionTask?.cancel()
+        captionTask = nil
+        stats.stop()
         adBackup.end()
         adBreaks.detach()
         if let p = player, let id = vodId {
@@ -663,7 +750,25 @@ struct TVPlayerController: UIViewControllerRepresentable {
                                 image: UIImage(systemName: "antenna.radiowaves.left.and.right"),
                                 children: sources))
         }
+        // Sous-titres : seulement quand le direct en envoie.
+        if model.isLive, !model.captionTracks.isEmpty {
+            let shown = LiveCaptions.pick(model.captionTracks, choice: LiveCaptions.choice)
+            let off = UIAction(title: session.t("captions_off"), state: shown == nil ? .on : .off) { _ in
+                Task { @MainActor in model.setCaption("") }
+            }
+            let tracks: [UIMenuElement] = model.captionTracks.map { track in
+                UIAction(title: track, state: shown == track ? .on : .off) { _ in
+                    Task { @MainActor in model.setCaption(track) }
+                }
+            }
+            items.append(UIMenu(title: session.t("captions"), image: UIImage(systemName: "captions.bubble"),
+                                children: [off] + tracks))
+        }
         if model.hasChat { items.append(chatMenu()) }
+        items.append(UIAction(title: session.t("stats_title"), image: UIImage(systemName: "chart.bar.xaxis"),
+                              state: model.showStats ? .on : .off) { _ in
+            Task { @MainActor in model.toggleStats() }
+        })
         if let onChannel {
             items.append(UIAction(title: session.t("tv_open_channel"),
                                   image: UIImage(systemName: "person.crop.rectangle")) { _ in
@@ -736,6 +841,17 @@ struct TVPlayerController: UIViewControllerRepresentable {
 /// du lecteur de l'iPhone (AdBreakBanner) : ce qu'est l'écran violet, et
 /// dans combien de temps le direct revient. Rien hors pause ; jamais le
 /// focus.
+/// Panneau « Statistiques vidéo » de l'Apple TV : le même que l'iPhone, en
+/// grand, observé par lui seul (le lecteur n'est pas redessiné chaque seconde).
+struct TVVideoStats: View {
+    @ObservedObject var sampler: VideoStatsSampler
+    @ObservedObject var session: TVSession
+
+    var body: some View {
+        VideoStatsPanel(snapshot: sampler.snapshot, lang: session.lang, t: { session.t($0) }, large: true)
+    }
+}
+
 struct TVAdBreakBanner: View {
     @ObservedObject var watcher: AdBreakWatcher
     @ObservedObject var session: TVSession

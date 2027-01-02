@@ -92,6 +92,10 @@ targets:
       - path: Sources/Services/TwitchAPI.swift
       - path: Sources/Services/LivePlaylistLoader.swift
       - path: Sources/Services/TwitchAdPlaylist.swift
+      # Sous-titres codés des directs (liste maîtresse fabriquée, sondage).
+      - path: Sources/Services/LiveCaptions.swift
+      # Panneau « Statistiques vidéo » (menu Lecture de la barre).
+      - path: Sources/Views/Player/VideoStats.swift
       - path: Sources/Services/VodUnmute.swift
       # VOD sans son chez Twitch (piste audio vide) : avis de TVPlayer.
       - path: Sources/Services/VodSilence.swift

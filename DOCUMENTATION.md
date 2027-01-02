@@ -536,6 +536,25 @@ iPhone apps.
   FrankerFaceZ's (Settings → Player). iOS 27 or later: Apple only lets apps
   process the sound of a stream from that version. Not with AirPlay video, where
   the TV plays the stream itself.
+* 🧪 📊 **Video stats** — like Twitch's: **Video stats** in the player's ⋯
+  menu puts a small panel over the picture, updated every second:
+  resolution, frames per second, codecs, bitrate of the quality you watch,
+  estimated bandwidth, buffer, latency (lives), dropped frames and the source
+  in use. Everything comes from the player itself, nothing more is
+  downloaded. Lives, VODs and clips, in the immersive player (iPhone, iPad,
+  Mac); on the Apple TV, **Video stats** in the player's bar. The ✕ or the
+  same menu entry hides it.
+* 🧪 💬 **Captions** — when a channel sends closed captions in its video
+  (CEA-608, put there by the streamer's software; Twitch keeps them in every
+  quality but doesn't list them), the app finds them a few seconds after a
+  live opens (then checks again every 2 minutes for about 12 minutes, since
+  captions only arrive when someone talks) and a **Captions** section shows
+  up in the ⋯ menu: **Off** or the tracks found (CC1…). Your choice is kept
+  for the next lives. The captions follow iOS's caption style (Settings →
+  Accessibility → Subtitles & Captioning). Lives only, in the immersive
+  player, not with **Auto** quality or audio only; every source keeps them
+  (the relays only rewrite playlists). Apple TV too: **Captions** in the
+  player's bar.
 * 🧭 **VOD chapters** — game changes marked on the progress bar; tap the current
   chapter to jump to another (the list opens on the current one).
 * 🔇 **Muted parts** — passages Twitch muted for copyrighted music show in orange

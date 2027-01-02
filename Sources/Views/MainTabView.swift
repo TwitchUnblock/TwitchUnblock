@@ -130,6 +130,18 @@ struct MainTabView: View {
     @State private var showSleepSheet  = false
     @State private var showSettings    = false
     @State private var showPlayerMenu  = false
+    /// « Statistiques vidéo » du lecteur immersif (menu ⋯), le temps de la session.
+    @State private var showVideoStats = false
+    /// Sous-titres codés trouvés dans le direct en cours (LiveCaptions.probe) ;
+    /// vide : aucun, la section du menu est masquée.
+    @State private var captionTracks: [String] = []
+    /// Sous-titres voulus, retenus d'un direct à l'autre : "" désactivés,
+    /// sinon la piste choisie (LiveCaptions.choice).
+    @State private var captionChoice = LiveCaptions.choice
+    /// Lecture (linksContentID) dont `captionTracks` vient : gardées quand
+    /// seule la source ou la qualité change (pause pub, qualité supérieure),
+    /// sans nouveau sondage ni rechargement de plus.
+    @State private var captionContent = ""
     /// « Créer un clip » (menu du lecteur) : création, puis lien du clip.
     @State private var showClipSheet   = false
     /// Formulaire de retour, et ce qui se lisait quand on l'a ouvert depuis
@@ -457,6 +469,10 @@ struct MainTabView: View {
             .onChange(of: showMultiLive) { on in DiscoverGate.shared.blocked = on || playerMode != nil }
             // Source du direct, jointe aux pauses pub comptées pour /stats.
             .onChange(of: menuLiveSource) { UsageService.shared.adSource = $0 }
+            // Sous-titres codés du direct : sondés au lancement, puis de temps
+            // en temps tant qu'il n'y en a pas (une piste n'envoie rien quand
+            // personne ne parle). Repart à chaque direct ou autre source.
+            .task(id: captionProbeLink) { await probeCaptions() }
             // Chaîne regardée (direct, VOD) : Réglages → Chat → Identité dans
             // le chat y propose aussi son badge à elle.
             .onChange(of: playerChannelLogin) { ChatIdentity.watchingLogin = $0 }
@@ -587,7 +603,21 @@ struct MainTabView: View {
                 onGotoTime: gotoTimeAction,
                 onClipToVod: clipToVodAction,
                 clipToVodDetail: clipToVodAction == nil ? nil : formatClipVodTime(clipOffset + vodPlaybackTime),
-                onDownloadClip: downloadClipAction
+                onDownloadClip: downloadClipAction,
+                captionTracks: linksAreLive ? captionTracks : [],
+                captionSelected: linksAreLive ? LiveCaptions.pick(captionTracks, choice: captionChoice) : nil,
+                onSelectCaption: { track in
+                    showPlayerMenu = false
+                    guard track != captionChoice else { return }
+                    logger.settingChanged("Sous-titres", value: track.isEmpty ? "désactivés" : track)
+                    captionChoice = track
+                    LiveCaptions.choice = track
+                },
+                onVideoStats: store.immersivePlayer ? {
+                    showPlayerMenu = false
+                    showVideoStats.toggle()
+                } : nil,
+                videoStatsOn: showVideoStats
             )
             .presentationDetents([.medium])
             .inAppNoticeHost()
@@ -1682,7 +1712,7 @@ struct MainTabView: View {
                               onFlexChat: (() -> Void)? = nil) -> some View {
         if store.immersivePlayer {
             ImmersivePlayer(
-                url: URL(string: links[currentQuality(links)] ?? "") ?? URL(string: "about:blank")!,
+                url: URL(string: playLink(links)) ?? URL(string: "about:blank")!,
                 isLive: linksAreLive,
                 dvrEnabled: linksAreLive,
                 savedTime: resumeId.map { store.getVodProgress($0) } ?? 0,
@@ -1796,7 +1826,11 @@ struct MainTabView: View {
                 onPiPRestore: { pipRestore() },
                 // Réduction sous iOS 16 : le lecteur retire d'abord ses
                 // commandes (hidePlayer).
-                isPresented: !playerControlsAway
+                isPresented: !playerControlsAway,
+                videoStats: showVideoStats,
+                onCloseVideoStats: { showVideoStats = false },
+                statsSource: statsSourceLabel(links),
+                statsVariant: qualityVariants[currentQuality(links)]
             )
         } else {
             VideoPlayerView(
@@ -2051,6 +2085,65 @@ struct MainTabView: View {
         guard store.backgroundPlayback == "audio", !isAudioQuality(currentQuality(links)),
               let key = links.keys.sorted().first(where: { isAudioQuality($0) }) else { return nil }
         return links[key].flatMap { URL(string: $0) }
+    }
+
+    /// Adresse lue par le lecteur immersif : celle de la qualité, ou, pour un
+    /// direct dont les sous-titres sont voulus et trouvés, la liste maîtresse
+    /// fabriquée qui les déclare (LiveCaptions). Pas pour « Auto » (déjà une
+    /// liste maîtresse) ni l'audio seul.
+    private func playLink(_ links: QualityLinks) -> String {
+        let key = currentQuality(links)
+        let link = links[key] ?? ""
+        guard linksAreLive, !isAutoQuality(key), !isAudioQuality(key),
+              let track = LiveCaptions.pick(captionTracks, choice: captionChoice) else { return link }
+        return LiveCaptions.wrap(link, track: track)
+    }
+
+    /// Qualité sondée pour les sous-titres : la vidéo la plus légère (quelques
+    /// dizaines de Ko par segment), qui les garde comme la source. nil hors
+    /// direct.
+    private var captionProbeLink: String? {
+        guard linksAreLive, let links = qualityLinks, !links.isEmpty else { return nil }
+        let video = links.keys.filter { !isAudioQuality($0) && !isAutoQuality($0) }
+        let lightest = video.min { qualityHeight($0, among: video, variants: qualityVariants)
+                                   < qualityHeight($1, among: video, variants: qualityVariants) }
+        return (lightest ?? links.keys.sorted().first).flatMap { links[$0] }
+    }
+
+    /// Sondages des sous-titres du direct : vite au début, puis toutes les
+    /// 2 min, sept fois au plus (environ 12 min) ; arrêtés dès qu'une piste
+    /// est trouvée ou que le direct change (tâche annulée).
+    private func probeCaptions() async {
+        guard let link = captionProbeLink else {
+            captionTracks = []
+            captionContent = ""
+            return
+        }
+        if captionContent != linksContentID {
+            captionTracks = []
+            captionContent = linksContentID
+        }
+        guard captionTracks.isEmpty else { return }
+        for delay in [4, 30, 120, 120, 120, 120, 120] {
+            try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            let found = await LiveCaptions.probe(link)
+            guard !Task.isCancelled else { return }
+            if !found.isEmpty {
+                logger.info("LECTEUR", "Sous-titres trouvés dans le direct", found.joined(separator: ", "))
+                captionTracks = found
+                return
+            }
+        }
+    }
+
+    /// « Source » des statistiques vidéo : la source du direct, sinon le
+    /// serveur qui sert la playlist.
+    private func statsSourceLabel(_ links: QualityLinks) -> String {
+        if let id = menuLiveSource { return store.liveSourceName(id) }
+        guard let url = URL(string: links[currentQuality(links)] ?? "") else { return "" }
+        let plain = VodUnmuteLoader.unwrap(LivePlaylistRewriter.unwrap(url)) ?? url
+        return plain.host ?? ""
     }
 
     /// Arrondi à la seconde : sinon la vue se recalculerait à chaque tick.
@@ -3106,6 +3199,8 @@ struct MainTabView: View {
         let gen = loadGeneration
         stopLiveTimers()
         resetHQLive()
+        // Statistiques vidéo : fermées avec le lecteur.
+        showVideoStats = false
         // Fin de visionnage : la progression part maintenant, plutôt que
         // toutes les quelques secondes pendant la lecture.
         store.flushToCloud(force: true)

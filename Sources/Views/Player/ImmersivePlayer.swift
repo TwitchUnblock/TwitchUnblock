@@ -2070,9 +2070,18 @@ struct ImmersivePlayer: View {
     /// (MainTabView.hidePlayer) : le lecteur retire ses commandes pendant
     /// qu'il est encore visible et immobile.
     var isPresented: Bool = true
+    /// « Statistiques vidéo » (menu ⋯) : panneau posé sur l'image, relu
+    /// chaque seconde ; sa croix le ferme (`onCloseVideoStats`).
+    var videoStats = false
+    var onCloseVideoStats: () -> Void = {}
+    /// Source nommée dans ce panneau (direct : la source ; sinon l'hôte).
+    var statsSource = ""
+    /// Ce que la liste maîtresse dit de la qualité lue (débit, cadence, codecs).
+    var statsVariant: VariantInfo? = nil
 
     @EnvironmentObject private var store: AppStore
     @StateObject private var model: ImmersivePlayerModel
+    @StateObject private var stats = VideoStatsSampler()
     @State private var showControls = true
     @State private var hideTask: Task<Void, Never>? = nil
     /// iOS a refusé de tourner l'écran (app en fenêtre : écran intérieur de
@@ -2225,7 +2234,11 @@ struct ImmersivePlayer: View {
          onPiPWillStart: @escaping () -> Void = {},
          onPiPStart: @escaping () -> Void = {},
          onPiPRestore: @escaping () -> Void = {},
-         isPresented: Bool = true) {
+         isPresented: Bool = true,
+         videoStats: Bool = false,
+         onCloseVideoStats: @escaping () -> Void = {},
+         statsSource: String = "",
+         statsVariant: VariantInfo? = nil) {
         self.url = url; self.isLive = isLive; self.dvrEnabled = dvrEnabled
         self.savedTime = savedTime; self.contentID = contentID
         self.startAt = startAt; self.flexFold = flexFold; self.onFlexChat = onFlexChat
@@ -2258,6 +2271,8 @@ struct ImmersivePlayer: View {
         self.onVertical = onVertical; self.verticalOn = verticalOn
         self.onAdBreak = onAdBreak; self.onFailed = onFailed
         self.isPresented = isPresented
+        self.videoStats = videoStats; self.onCloseVideoStats = onCloseVideoStats
+        self.statsSource = statsSource; self.statsVariant = statsVariant
         // PiP : démarré, le parent réduit le lecteur ; agrandi depuis la
         // fenêtre, il le rend en grand. Rappels du modèle (délégué d'AVKit).
         _model = StateObject(wrappedValue: ImmersivePlayerModel(
@@ -2465,6 +2480,18 @@ struct ImmersivePlayer: View {
             // (le lecteur relit alors les liens). Visible commandes masquées.
             if model.failed { failureCard }
 
+            // « Statistiques vidéo » (menu ⋯) : en haut, du côté opposé au
+            // chat posé sur l'image, sous la barre du haut quand elle est là.
+            if videoStats {
+                VideoStatsPanel(snapshot: stats.snapshot, lang: store.lang, t: store.t,
+                                onClose: onCloseVideoStats)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(.top, showControls ? 58 : TSpace.sm)
+                    .padding(.leading, TSpace.md)
+                    .padding(controlsEdge, controlsInset)
+                    .transition(.opacity)
+            }
+
             // VOD sans son chez Twitch (piste audio vide, toute la VOD) : on le
             // dit, sinon on croit à une panne ; la croix le ferme.
             if silentVod && !isLive {
@@ -2603,6 +2630,12 @@ struct ImmersivePlayer: View {
             onPlaying(model.isPlaying)
         }
         .onChange(of: model.isPlaying) { onPlaying($0) }
+        // Statistiques vidéo : relevées seulement panneau ouvert.
+        .onAppear { syncStats() }
+        .onChange(of: videoStats) { _ in syncStats() }
+        .onChange(of: statsSource) { _ in syncStats() }
+        .onChange(of: statsVariant) { _ in syncStats() }
+        .onChange(of: isLive) { _ in syncStats() }
         // Qualités supérieures sans abonnement : le parent bascule de source
         // pendant les pauses pub, ou si le flux du compte ne joue pas — pas
         // après une pause voulue : la bascule relancerait la lecture, avec le
@@ -2665,6 +2698,7 @@ struct ImmersivePlayer: View {
             hideTask?.cancel()
             flashTask?.cancel()
             networkRetry?.cancel()
+            stats.stop()
             // Retirée en plein glissé (relance, rotation) : ni onEnded ni fin
             // du geste, la garde des boutons ne doit pas rester levée.
             if pulling != nil { PlayerPull.noteEnd() }
@@ -4141,6 +4175,15 @@ struct ImmersivePlayer: View {
     /// Un seul effacement en attente : celui d'un bandeau précédent effaçait
     /// aussi le suivant, trop tôt (deux doubles-tapes à 0,5 s d'écart :
     /// « +20 s » disparaissait au bout de 0,4 s).
+    /// Relevé des statistiques vidéo : ce que le panneau doit savoir, et la
+    /// minuterie lancée ou arrêtée avec lui.
+    private func syncStats() {
+        stats.isLive = isLive
+        stats.variant = statsVariant
+        stats.source = statsSource
+        if videoStats { stats.start(player: model.player) } else { stats.stop() }
+    }
+
     private func flash(_ text: String, duration: UInt64 = 700_000_000) {
         withAnimation(.easeOut(duration: 0.15)) { seekFlash = text }
         flashTask?.cancel()

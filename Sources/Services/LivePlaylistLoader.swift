@@ -66,6 +66,13 @@ final class LivePlaylistLoader: NSObject, AVAssetResourceLoaderDelegate {
                         shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
         guard let url = loadingRequest.request.url, LivePlaylistRewriter.isWrapped(url),
               let real = Self.unwrap(url) else { return false }
+        // Sous-titres choisis : la liste maîtresse fabriquée qui les déclare
+        // (LiveCaptions), rien à demander au réseau ; sa playlist revient ici.
+        if let master = LiveCaptions.masterPlaylist(for: url) {
+            loadingRequest.dataRequest?.respond(with: master)
+            loadingRequest.finishLoading()
+            return true
+        }
         let id = ObjectIdentifier(loadingRequest)
         tasks[id] = Task {
             let data = await self.playlist(real, lowLatency: url.scheme == Self.scheme)

@@ -156,6 +156,12 @@ enum LivePlaylistTests {
         expect(markedVod.hasPrefix("https://worker.example/api/proxy/__tu") && markedVod.contains(".m3u8?url="), "VOD proxy path gets the marker")
         expect(LivePlaylistRewriter.unmarkPath(markedVod) == workerVod, "VOD proxy address comes back unchanged")
         expect(LivePlaylistRewriter.markPath("https://cdn.example/720p30/index-dvr.m3u8") == "https://cdn.example/720p30/index-dvr.m3u8", "CDN playlists keep their address")
+        // Captions master (LiveCaptions.wrap): its piece goes before the relay marker's.
+        let captioned720 = wrapped720.replacingOccurrences(of: ".m3u8?url=", with: ".m3u8/__tucc-CC1-en.m3u8?url=")
+        expect(LivePlaylistRewriter.isWrapped(URL(string: captioned720)!), "Captions master stays a live address")
+        expect(LivePlaylistRewriter.unwrap(URL(string: captioned720)!).absoluteString == relay720, "Captions master unwraps to the relay address")
+        let captionedCDN = "tulive://cdn.example/v1/playlist/A.m3u8/__tucc-CC3.m3u8"
+        expect(LivePlaylistRewriter.unwrap(URL(string: captionedCDN)!).absoluteString == "https://cdn.example/v1/playlist/A.m3u8", "Captions master unwraps to the CDN playlist")
         expect(TwitchAdPlaylist.attribute(ad + ",X-TV-TWITCH-AD-POD-FILLED-DURATION=90", "DURATION") == "4", "Duration does not match a vendor attribute suffix")
         expect(TwitchAdPlaylist(mixed.replacingOccurrences(of: "DURATION=4", with: "DURATION=999999")).breaks[0].end.timeIntervalSince(clock) == 202, "Bound malformed long ranges")
         for value in ["nan", "inf", "-3", "bad"] {

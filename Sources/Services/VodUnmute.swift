@@ -171,6 +171,9 @@ final class VodUnmuteLoader: NSObject, AVAssetResourceLoaderDelegate {
         // Pauses pub cousues par Twitch dans un direct (AdBreakMonitor) ; une
         // VOD n'en annonce pas, le collecteur n'y fait rien.
         AdBreakMonitor.attach(to: item)
+        // Sous-titres du direct choisis (adresse marquée) : la piste est
+        // sélectionnée une fois l'élément prêt.
+        LiveCaptions.attach(to: item)
         return item
     }
 

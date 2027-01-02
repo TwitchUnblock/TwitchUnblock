@@ -323,9 +323,14 @@ enum LivePlaylistRewriter {
         return path + "\(marker)\(digest(plain)).m3u8" + plain[end...]
     }
 
-    /// markPath défait : l'adresse d'origine, à demander au serveur.
+    /// markPath défait : l'adresse d'origine, à demander au serveur. Le
+    /// morceau des sous-titres (`/__tucc-CC1.m3u8`, LiveCaptions), qui suit
+    /// le précédent, part d'abord.
     static func unmarkPath(_ marked: String) -> String {
         var plain = marked
+        if let r = plain.range(of: #"/__tucc-[A-Za-z0-9-]+\.m3u8(?=$|[?#])"#, options: .regularExpression) {
+            plain.removeSubrange(r)
+        }
         if let r = plain.range(of: #"/__tu[0-9a-f]{8}\.m3u8(?=$|[?#])"#, options: .regularExpression) {
             plain.removeSubrange(r)
         }

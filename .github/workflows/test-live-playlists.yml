@@ -6,6 +6,7 @@ on:
       - 'Sources/Services/TwitchAdPlaylist.swift'
       - 'Sources/Services/LivePlaylistLoader.swift'
       - 'Sources/Services/AdBreakMonitor.swift'
+      - 'Sources/Services/LiveCaptions.swift'
       - 'Tests/LivePlaylistTests.swift'
       - 'Sources/Services/LiveSourceRules.swift'
       - 'Tests/LiveSourceRulesTests.swift'
@@ -17,6 +18,7 @@ on:
       - 'Sources/Services/TwitchAdPlaylist.swift'
       - 'Sources/Services/LivePlaylistLoader.swift'
       - 'Sources/Services/AdBreakMonitor.swift'
+      - 'Sources/Services/LiveCaptions.swift'
       - 'Tests/LivePlaylistTests.swift'
       - 'Sources/Services/LiveSourceRules.swift'
       - 'Tests/LiveSourceRulesTests.swift'
@@ -41,4 +43,5 @@ jobs:
           Sources/Services/TwitchAdPlaylist.swift
           Sources/Services/LivePlaylistLoader.swift
           Sources/Services/AdBreakMonitor.swift
+          Sources/Services/LiveCaptions.swift
           Tests/LivePlaylistAppleSupport.swift
