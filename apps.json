@@ -239,6 +239,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.165",
+          "buildVersion": "534",
+          "date": "2027-01-02T17:08:36Z",
+          "localizedDescription": "- Settings: I added a \"Show tags\" switch to hide the tags under live titles (on by default).\n- Other improvements and fixes",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-534/TwitchUnblock-Test-1.7.165.ipa",
+          "size": 5786182,
+          "commit": "229b0c1827e239437b88bdbff8a808b0b2a74536"
+        },
+        {
           "version": "1.7.163",
           "buildVersion": "532",
           "date": "2027-01-02T07:48:38Z",
@@ -318,25 +327,16 @@
           "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-515/TwitchUnblock-Test-1.7.146.ipa",
           "size": 5652441,
           "commit": "89756e7f865ecc0b0655fb1a24c89623a9d5b209"
-        },
-        {
-          "version": "1.7.145",
-          "buildVersion": "514",
-          "date": "2026-12-23T10:04:01Z",
-          "localizedDescription": "- Other improvements and fixes",
-          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-514/TwitchUnblock-Test-1.7.145.ipa",
-          "size": 5633054,
-          "commit": "f509f6253e4a69e05ffb52b6100f17f208117d4a"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.7.163",
-      "versionDate": "2027-01-02T07:48:38Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-532/TwitchUnblock-Test-1.7.163.ipa",
-      "size": 5785449
+      "version": "1.7.165",
+      "versionDate": "2027-01-02T17:08:36Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-534/TwitchUnblock-Test-1.7.165.ipa",
+      "size": 5786182
     }
   ],
   "news": []
