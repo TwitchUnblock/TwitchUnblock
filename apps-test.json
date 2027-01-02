@@ -21,6 +21,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.165",
+          "buildVersion": "534",
+          "date": "2027-01-02T17:08:36Z",
+          "localizedDescription": "- Settings: I added a \"Show tags\" switch to hide the tags under live titles (on by default).\n- Other improvements and fixes",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-534/TwitchUnblock-Test-1.7.165.ipa",
+          "size": 5786182,
+          "commit": "229b0c1827e239437b88bdbff8a808b0b2a74536"
+        },
+        {
           "version": "1.7.163",
           "buildVersion": "532",
           "date": "2027-01-02T07:48:38Z",
@@ -280,25 +289,16 @@
           "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/test-490/TwitchUnblock-Test-1.7.120.ipa",
           "size": 5487450,
           "commit": "e554ae8b801830c8ec76cc11ce54251c5df7ab42"
-        },
-        {
-          "version": "1.7.119",
-          "buildVersion": "488",
-          "date": "2026-12-17T14:56:29Z",
-          "localizedDescription": "- Swipe up on the video to go full screen, like on YouTube. Swiping down still shrinks the player.\n- Ads: when Twitch chains several ad breaks, the app keeps switching to an ad-free stream instead of giving up for the rest of the live.",
-          "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/test-488/TwitchUnblock-Test-1.7.119.ipa",
-          "size": 5448003,
-          "commit": "8527e2858171945752c72b5ffddd71a80596c7cb"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.7.163",
-      "versionDate": "2027-01-02T07:48:38Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-532/TwitchUnblock-Test-1.7.163.ipa",
-      "size": 5785449
+      "version": "1.7.165",
+      "versionDate": "2027-01-02T17:08:36Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-534/TwitchUnblock-Test-1.7.165.ipa",
+      "size": 5786182
     }
   ],
   "news": []
