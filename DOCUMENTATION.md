@@ -717,6 +717,18 @@ iPhone apps.
   player), the chat now stays connected like in fullscreen: it was taken
   down 0.6 s after PiP started, then reconnected and reloaded its history on
   the way back, which made the screen flicker (`PlayerPiP.keepsPlayerAlive`).
+* 🧪 🤝 **Shared chat** — when channels stream together and share their
+  chat (Twitch's Shared Chat), a discreet line at the top of the chat says
+  **Shared chat with X and Y**, with their pictures. A message written in
+  another channel's chat shows that channel's picture before the name, with
+  the badges it wears there; tapping it, the message sheet says **From X's
+  chat**. The same message is never shown twice, history included. The
+  session is read from Twitch without an account when the chat opens, and
+  again when a message from an unknown channel arrives or when the messages
+  stop being tagged (session over). On the cards and rows of lives (Home,
+  categories, search), a live in a shared chat shows **X and Y** (or **X and
+  3 others**) instead of the channel's name. Apple TV: the line on top of
+  the chat, the pictures and no double messages; not on its cards.
 * 🚫 **Banned from a chat? Still readable** — when Twitch refuses your account
   in a channel's chat (banned), the chat keeps going read-only without your
   account, with a banner in place of the message box and a **Retry with my

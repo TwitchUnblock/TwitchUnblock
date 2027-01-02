@@ -381,6 +381,34 @@ struct ChatView: View {
         }
     }
 
+    /// Chat partagé en cours (directs en commun) : une ligne discrète qui
+    /// dit avec quelles chaînes, leurs photos devant.
+    @ViewBuilder private var sharedChatBanner: some View {
+        if let session = chat.sharedChat, let room = roomId {
+            let others = session.others(than: room)
+            if !others.isEmpty {
+                let names = collabNames(others.map(\.displayName), t: store.t)
+                HStack(spacing: 6) {
+                    HStack(spacing: -5) {
+                        ForEach(others.prefix(3), id: \.id) { channel in
+                            SharedChatAvatar(url: channel.avatar, size: 16)
+                        }
+                    }
+                    Text(store.t("shared_chat_with").replacingOccurrences(of: "{c}", with: names))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(style.translucent ? .white : .tMuted)
+                        .lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(style.translucent ? Color.black.opacity(0.35) : Color.tCard)
+                .overlay(Divider().background(Color.tBorder).opacity(style.translucent ? 0 : 1), alignment: .bottom)
+                .accessibilityElement(children: .combine)
+                .transition(.opacity)
+            }
+        }
+    }
+
     /// Carte des drops à montrer (Réglages → Personnaliser) : aucune sans les
     /// drops de la chaîne ; sans « Special Events », pas celles des campagnes
     /// de Twitch rangées dans cette catégorie — la suivante passe alors.
@@ -526,6 +554,7 @@ struct ChatView: View {
 
             if style.showsChrome { chrome }
             noticesArea
+            sharedChatBanner
 
             // ── Zone principale ─────────────────────────────────────
             if showEmotePicker && canType {
@@ -1939,6 +1968,14 @@ struct WrappingHStack: View {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.system(size: size - 3)).foregroundColor(.tMuted)
             }
+            // Chat partagé : écrit dans le chat d'une autre chaîne (sa photo,
+            // ou un repère tant que la séance n'est pas connue).
+            if message.sourceRoomId != nil {
+                SharedChatAvatar(url: message.sourceAvatar, size: style.badgeHeight)
+                    .accessibilityLabel(message.sourceName.map {
+                        store.t("shared_chat_from").replacingOccurrences(of: "{c}", with: $0)
+                    } ?? "")
+            }
             ForEach(message.badges) { badge in
                 CachedEmoteImage(url: badge.url, name: "", height: style.badgeHeight,
                                  showsNameFallback: false)
@@ -1997,6 +2034,28 @@ struct WrappingHStack: View {
 }
 
 struct TokenBlock: Identifiable { let id: Int; let content: MessageToken }
+
+/// Photo ronde d'une chaîne du chat partagé (bandeau, messages) ; sans
+/// photo, un repère « deux bulles ».
+struct SharedChatAvatar: View {
+    let url: String?
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let url, !url.isEmpty {
+                CachedEmoteImage(url: url, name: "", height: size, showsNameFallback: false)
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+            } else {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.system(size: size * 0.7))
+                    .foregroundColor(.tMuted)
+                    .frame(width: size, height: size)
+            }
+        }
+    }
+}
 
 // MARK: – Flow Layout
 struct MessageFlowLayout: Layout {

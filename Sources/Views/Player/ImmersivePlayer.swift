@@ -2480,8 +2480,8 @@ struct ImmersivePlayer: View {
             // (le lecteur relit alors les liens). Visible commandes masquées.
             if model.failed { failureCard }
 
-            // « Statistiques vidéo » (menu ⋯) : en haut, du côté opposé au
-            // chat posé sur l'image, sous la barre du haut quand elle est là.
+            // « Statistiques vidéo » (menu ⋯) : en haut à gauche, sous la
+            // barre du haut quand elle est là.
             if videoStats {
                 VideoStatsPanel(snapshot: stats.snapshot, lang: store.lang, t: store.t,
                                 onClose: onCloseVideoStats)

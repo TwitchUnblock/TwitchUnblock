@@ -309,6 +309,15 @@ struct ChatMessage: Identifiable {
     /// Fond alterné : ligne teintée (une sur deux parmi celles affichées),
     /// fixé à l'arrivée pour ne pas tout inverser à chaque nouveau message.
     var alt: Bool = false
+    /// Chat partagé : id du message d'origine (tag `source-id`), le même dans
+    /// chaque chaîne de la séance — de quoi ne pas l'afficher deux fois.
+    var sourceId: String? = nil
+    /// Message venu du chat d'une autre chaîne de la séance (tag
+    /// `source-room-id`) : son id, puis son nom et sa photo une fois la
+    /// séance connue (ChatService.sharedChat).
+    var sourceRoomId: String? = nil
+    var sourceName: String? = nil
+    var sourceAvatar: String? = nil
 }
 
 // MARK: – Emotes tierces arrivées après les messages

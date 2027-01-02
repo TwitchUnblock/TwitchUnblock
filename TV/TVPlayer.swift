@@ -693,7 +693,8 @@ struct TVPlayerController: UIViewControllerRepresentable {
     /// Chat posé sur l'image, à la place retenue pour cette chaîne.
     private func overlay() -> TVChatOverlay {
         TVChatOverlay(model: chat, waitingText: session.t(model.isLive ? "tv_chat_waiting" : "tv_chat_loading"),
-                      layout: session.chatLayout(for: channel), quietText: session.t("tv_chat_quiet"))
+                      layout: session.chatLayout(for: channel), quietText: session.t("tv_chat_quiet"),
+                      t: { session.t($0) })
     }
 
     private func showChat(_ context: Context) {

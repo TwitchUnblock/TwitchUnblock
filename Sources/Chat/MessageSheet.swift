@@ -199,6 +199,11 @@ struct MessageSheet: View {
                         infoLine(icon: "heart.fill",
                                  text: store.t("user_followed").replacingOccurrences(of: "{d}", with: day(followedAt)))
                     }
+                    // Chat partagé : écrit dans le chat d'une autre chaîne.
+                    if let source = message.sourceName {
+                        infoLine(icon: "bubble.left.and.bubble.right",
+                                 text: store.t("shared_chat_from").replacingOccurrences(of: "{c}", with: source))
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 

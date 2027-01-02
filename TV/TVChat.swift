@@ -25,6 +25,12 @@ struct TVChatLine: Identifiable, Equatable {
     let parts: [Part]
     /// « /me » : tout le message de la couleur du pseudo.
     let action: Bool
+    /// Chat partagé : id du message d'origine (le même dans chaque chaîne de
+    /// la séance), et chaîne d'où il vient (id, photo) s'il a été écrit
+    /// ailleurs.
+    var sourceId: String? = nil
+    var sourceRoomId: String? = nil
+    var sourceAvatar: String? = nil
 }
 
 @MainActor
@@ -34,6 +40,11 @@ final class TVChatModel: ObservableObject {
     @Published private(set) var waiting = true
     /// Chat du direct rejoint (ROOMSTATE), même sans message encore.
     @Published private(set) var joined = false
+    /// Chat partagé en cours (directs en commun), et l'id de notre chaîne.
+    @Published private(set) var sharedChat: SharedChatSession?
+    @Published private(set) var roomId = ""
+    private var sharedCheckedAt = Date.distantPast
+    private var sharedTask: Task<Void, Never>?
 
     private var channel: String?
     private var socket: URLSessionWebSocketTask?
@@ -97,6 +108,11 @@ final class TVChatModel: ObservableObject {
         failures = 0
         waiting = true
         joined = false
+        sharedTask?.cancel()
+        sharedTask = nil
+        sharedChat = nil
+        roomId = ""
+        sharedCheckedAt = .distantPast
     }
 
     private func add(_ line: TVChatLine) {
@@ -184,6 +200,9 @@ final class TVChatModel: ObservableObject {
             // Identifiant de la chaîne : de quoi charger ses emotes.
             if let id = msg.tags["room-id"], !id.isEmpty, let login = channel {
                 Task { await loadEmotes(channelId: id, login: login) }
+                roomId = id
+                // Arrivée dans le salon : chat partagé en cours ?
+                if msg.tags["emote-only"] != nil { checkShared(minInterval: 60) }
             }
         case "RECONNECT":
             // Twitch va couper : on se reconnecte tout de suite.
@@ -211,12 +230,62 @@ final class TVChatModel: ObservableObject {
         }
         let login = msg.nick ?? ""
         let shown = msg.tags["display-name"] ?? ""
+        // Chat partagé : le même message d'origine n'est montré qu'une fois ;
+        // celui écrit dans une autre chaîne porte sa photo.
+        let here = msg.tags["room-id"] ?? ""
+        let source = msg.tags["source-room-id"] ?? ""
+        let sourceId = msg.tags["source-id"].flatMap { $0.isEmpty ? nil : $0 }
+        noteShared(here: here, source: source)
+        if let sourceId, lines.contains(where: { $0.sourceId == sourceId || $0.id == sourceId }) { return }
+        let elsewhere = !source.isEmpty && !here.isEmpty && source != here
         add(TVChatLine(id: msg.tags["id"] ?? UUID().uuidString,
                        login: login,
                        name: shown.isEmpty ? login : shown,
                        color: Self.color(msg.tags["color"], login: login),
                        parts: Self.parts(body, emotes: msg.tags["emotes"] ?? "", thirdParty: thirdParty),
-                       action: action))
+                       action: action,
+                       sourceId: sourceId,
+                       sourceRoomId: elsewhere ? source : nil,
+                       sourceAvatar: elsewhere ? sharedChat?.channel(source)?.avatar : nil))
+    }
+
+    // MARK: Chat partagé
+    /// Tags d'un message : séance qui commence, chaîne inconnue, ou plus de
+    /// tag alors qu'une séance est affichée → séance relue (comme l'iPhone).
+    private func noteShared(here: String, source: String) {
+        guard !here.isEmpty else { return }
+        if source.isEmpty {
+            if sharedChat != nil { checkShared(minInterval: 60) }
+        } else if source != here, sharedChat?.channel(source) == nil {
+            checkShared(minInterval: 30)
+        } else if sharedChat == nil {
+            checkShared(minInterval: 120)
+        }
+    }
+
+    /// Séance lue chez Twitch (GQL public, sans compte), pas plus souvent
+    /// que `minInterval`, une lecture à la fois.
+    private func checkShared(minInterval: TimeInterval) {
+        let room = roomId
+        guard !room.isEmpty, sharedTask == nil,
+              Date().timeIntervalSince(sharedCheckedAt) >= minInterval else { return }
+        sharedCheckedAt = Date()
+        sharedTask = Task { [weak self] in
+            let found = await getSharedChatSessions(channelIds: [room])
+            guard let self, !Task.isCancelled else { return }
+            self.sharedTask = nil
+            guard self.roomId == room, let found else { return }
+            let session = found[room]
+            guard session != self.sharedChat else { return }
+            self.sharedChat = session
+            logger.info("TV/CHAT", session == nil ? "Chat partagé terminé" : "Chat partagé",
+                        session.map { $0.others(than: room).map(\.login).joined(separator: ", ") })
+            // Messages arrivés avant : la photo de leur chaîne.
+            guard let session else { return }
+            for i in self.lines.indices where self.lines[i].sourceRoomId != nil && self.lines[i].sourceAvatar == nil {
+                self.lines[i].sourceAvatar = self.lines[i].sourceRoomId.flatMap { session.channel($0)?.avatar }
+            }
+        }
     }
 
     // MARK: VOD
@@ -642,10 +711,27 @@ struct TVChatOverlay: View {
     var layout = TVChatLayout()
     /// Chat rejoint mais encore silencieux.
     var quietText = ""
+    /// Textes traduits (bandeau du chat partagé).
+    var t: (String) -> String = { $0 }
+
+    /// « Chat partagé avec X et Y », nil hors séance.
+    private var sharedText: String? {
+        guard let session = model.sharedChat, !model.roomId.isEmpty else { return nil }
+        let others = session.others(than: model.roomId)
+        guard !others.isEmpty else { return nil }
+        return t("shared_chat_with").replacingOccurrences(of: "{c}", with: collabNames(others.map(\.displayName), t: t))
+    }
 
     var body: some View {
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 12) {
+                if let sharedText {
+                    Text(sharedText)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.75))
+                        .lineLimit(2)
+                        .padding(.top, 40)
+                }
                 Spacer(minLength: 0)
                 if model.lines.isEmpty && model.waiting {
                     Text(model.joined && !quietText.isEmpty ? quietText : waitingText)
@@ -695,6 +781,22 @@ struct TVChatRow: View {
 
     var body: some View {
         TVFlowLayout(spacing: 7, lineSpacing: 4) {
+            // Chat partagé : écrit dans le chat d'une autre chaîne.
+            if line.sourceRoomId != nil {
+                if let avatar = line.sourceAvatar, let url = URL(string: avatar) {
+                    AsyncImage(url: url) { img in
+                        img.resizable().scaledToFill()
+                    } placeholder: {
+                        Circle().fill(Color.white.opacity(0.2))
+                    }
+                    .frame(width: 28, height: 28)
+                    .clipShape(Circle())
+                } else {
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .font(.system(size: 20))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+            }
             Text(line.action ? line.name : line.name + ":")
                 .font(.system(size: 24, weight: .bold))
                 .foregroundColor(line.color)

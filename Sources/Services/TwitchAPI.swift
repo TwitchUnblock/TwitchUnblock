@@ -2648,6 +2648,88 @@ func gqlStr(_ s: String) -> String {
     return out
 }
 
+// MARK: – Chat partagé (directs en commun)
+/// Chaîne d'une séance de chat partagé (« Shared Chat » de Twitch).
+struct SharedChatChannel: Equatable, Hashable {
+    let id: String
+    let login: String
+    let displayName: String
+    let avatar: String?
+    let isLive: Bool
+}
+
+/// Séance de chat partagé : les chaînes qui la partagent encore (statut
+/// ACTIVE), la chaîne demandée comprise.
+struct SharedChatSession: Equatable {
+    let id: String
+    let channels: [SharedChatChannel]
+
+    /// Les autres chaînes de la séance, dans l'ordre de Twitch.
+    func others(than channelId: String) -> [SharedChatChannel] {
+        channels.filter { $0.id != channelId }
+    }
+
+    func channel(_ id: String) -> SharedChatChannel? {
+        channels.first { $0.id == id }
+    }
+}
+
+/// « X », « X et Y », « X et 3 autres » (collab_two, collab_more) : les
+/// chaînes d'un chat partagé ou d'un direct en commun.
+func collabNames(_ names: [String], t: (String) -> String) -> String {
+    switch names.count {
+    case 0: return ""
+    case 1: return names[0]
+    case 2:
+        return t("collab_two").replacingOccurrences(of: "{a}", with: names[0])
+            .replacingOccurrences(of: "{b}", with: names[1])
+    default:
+        return t("collab_more").replacingOccurrences(of: "{a}", with: names[0])
+            .replacingOccurrences(of: "{n}", with: "\(names.count - 1)")
+    }
+}
+
+/// Séances de chat partagé de ces chaînes (ids), lues sans compte :
+/// `sharedChatSession(channelID:)` à la racine de GQL répond sans jeton
+/// (celui sous `user` demande un compte). 15 chaînes par requête au plus
+/// (alias). Chaîne absente du résultat : pas de séance. nil : Twitch n'a
+/// pas répondu (réseau, refus) — rien n'est sûr.
+func getSharedChatSessions(channelIds: [String]) async -> [String: SharedChatSession]? {
+    let ids = Array(Set(channelIds.filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) })).sorted()
+    guard !ids.isEmpty else { return [:] }
+    let fields = "id participants { status channel { id name displayName owner { profileImageURL(width: 50) stream { id } } } }"
+    var found: [String: SharedChatSession] = [:]
+    var start = 0
+    while start < ids.count {
+        let part = Array(ids[start..<min(start + 15, ids.count)])
+        start += 15
+        let decl = part.indices.map { "$c\($0): ID!" }.joined(separator: ", ")
+        let aliases = part.indices.map { "s\($0): sharedChatSession(channelID: $c\($0)) { \(fields) }" }.joined(separator: " ")
+        var vars: [String: Any] = [:]
+        for (i, id) in part.enumerated() { vars["c\(i)"] = id }
+        guard let json = await gqlResponse("query SharedChatSessions(\(decl)) { \(aliases) }", vars),
+              let data = json["data"] as? [String: Any] else {
+            return nil
+        }
+        if json["errors"] != nil { logger.warn("GQL", "Chat partagé : réponse incomplète", gqlErrorSummary(json)) }
+        for (i, id) in part.enumerated() {
+            guard let raw = data["s\(i)"] as? [String: Any], let sid = raw["id"] as? String,
+                  let list = raw["participants"] as? [[String: Any]] else { continue }
+            let channels: [SharedChatChannel] = list.compactMap { p in
+                guard (p["status"] as? String) == "ACTIVE", let c = p["channel"] as? [String: Any],
+                      let cid = c["id"] as? String, let login = c["name"] as? String else { return nil }
+                let owner = c["owner"] as? [String: Any]
+                let name = (c["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? login
+                return SharedChatChannel(id: cid, login: login.lowercased(), displayName: name,
+                                         avatar: owner?["profileImageURL"] as? String,
+                                         isLive: owner?["stream"] is [String: Any])
+            }
+            if channels.count > 1 { found[id] = SharedChatSession(id: sid, channels: channels) }
+        }
+    }
+    return found
+}
+
 // MARK: – Clips
 /// Requête GQL avec variables (les valeurs ne sont jamais collées dans le texte).
 private func gqlRequest(_ query: String, _ variables: [String: Any]) async -> [String: Any]? {

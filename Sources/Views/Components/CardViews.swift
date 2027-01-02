@@ -101,6 +101,7 @@ struct StreamCardView: View {
     var showGame = true
     let onPress: () -> Void
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var shared = SharedChatDirectory.shared
 
     private var thumbURL: String {
         stream.thumbnailURL
@@ -159,7 +160,8 @@ struct StreamCardView: View {
                     Button { store.openChannelPage(stream.userLogin) } label: {
                         HStack(spacing: 4) {
                             if pinnable && store.isPinned(stream.userLogin) { PinnedMark() }
-                            Text(stream.userName)
+                            // Direct en commun (chat partagé) : « X et Y ».
+                            Text(shared.label(for: stream, t: store.t) ?? stream.userName)
                                 .font(.tMeta)
                                 .foregroundColor(.tPurple)
                                 .lineLimit(1)
@@ -737,6 +739,40 @@ struct LiveUptimeLabel: View {
 /// Cartes en grille, ou lignes façon Twitch, selon « Lives en liste » : à
 /// l'accueil, dans une catégorie et dans la recherche (le réglage ne valait
 /// que pour l'accueil, fb_mvx7rpxe).
+// MARK: – Directs en commun (chat partagé)
+/// Séances de chat partagé des directs affichés en cartes : « X et Y »
+/// à la place du nom. Lues sans compte (getSharedChatSessions), 45 chaînes
+/// au plus par liste, chacune relue au plus toutes les 3 min.
+@MainActor
+final class SharedChatDirectory: ObservableObject {
+    static let shared = SharedChatDirectory()
+    @Published private(set) var sessions: [String: SharedChatSession] = [:]
+    private var checkedAt: [String: Date] = [:]
+
+    func refresh(_ ids: [String]) async {
+        let now = Date()
+        let due = Array(ids.filter { now.timeIntervalSince(checkedAt[$0] ?? .distantPast) > 180 }.prefix(45))
+        guard !due.isEmpty else { return }
+        for id in due { checkedAt[id] = now }
+        guard let found = await getSharedChatSessions(channelIds: due) else {
+            // Pas de réponse : ces chaînes seront relues la prochaine fois.
+            for id in due { checkedAt[id] = nil }
+            return
+        }
+        var next = sessions
+        for id in due { next[id] = found[id] }
+        if next != sessions { sessions = next }
+    }
+
+    /// « X et Y » / « X et 3 autres » pour ce direct, nil hors séance.
+    func label(for stream: TwitchStream, t: (String) -> String) -> String? {
+        guard let session = sessions[stream.id] else { return nil }
+        let others = session.others(than: stream.id)
+        guard !others.isEmpty else { return nil }
+        return collabNames([stream.userName] + others.map(\.displayName), t: t)
+    }
+}
+
 struct StreamsBlock: View {
     let streams: [TwitchStream]
     let columns: [GridItem]
@@ -766,6 +802,8 @@ struct StreamsBlock: View {
             }
         }
         .padding(.horizontal, TSpace.lg)
+        // Directs en commun : « X et Y » sur leurs cartes.
+        .task(id: streams.map(\.id)) { await SharedChatDirectory.shared.refresh(streams.map(\.id)) }
     }
 }
 
@@ -781,6 +819,7 @@ struct StreamRowView: View {
     var showGame = true
     let onPress: () -> Void
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var shared = SharedChatDirectory.shared
 
     private var thumbURL: String {
         stream.thumbnailURL
@@ -823,7 +862,8 @@ struct StreamRowView: View {
                     Button { store.openChannelPage(stream.userLogin) } label: {
                         HStack(spacing: 4) {
                             if pinnable && store.isPinned(stream.userLogin) { PinnedMark() }
-                            Text(stream.userName)
+                            // Direct en commun (chat partagé) : « X et Y ».
+                            Text(shared.label(for: stream, t: store.t) ?? stream.userName)
                                 .font(.tSystem(size: 15, weight: .bold))
                                 .foregroundColor(.tText)
                                 .lineLimit(1)

@@ -925,5 +925,9 @@
   "Sous-titres : aucune piste dans l'élément": ["Captions: no track in the item", "Subtítulos: ninguna pista en el elemento", "Субтитры: в элементе нет дорожки"],
   "Sous-titres affichés": ["Captions shown", "Subtítulos mostrados", "Субтитры показаны"],
   "Sous-titres sondés": ["Captions probed", "Subtítulos sondeados", "Субтитры проверены"],
-  "Sous-titres trouvés dans le direct": ["Captions found in the live", "Subtítulos encontrados en el directo", "В трансляции найдены субтитры"]
+  "Sous-titres trouvés dans le direct": ["Captions found in the live", "Subtítulos encontrados en el directo", "В трансляции найдены субтитры"],
+  "· avec": ["· with", "· con", "· с"],
+  "Chat partagé": ["Shared chat", "Chat compartido", "Общий чат"],
+  "Chat partagé : réponse incomplète": ["Shared chat: incomplete answer", "Chat compartido: respuesta incompleta", "Общий чат: неполный ответ"],
+  "Chat partagé terminé": ["Shared chat ended", "Chat compartido terminado", "Общий чат завершён"]
 }

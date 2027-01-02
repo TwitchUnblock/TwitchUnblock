@@ -21,6 +21,13 @@ final class ChatService: NSObject, ObservableObject {
     @Published private(set) var roomModes = ChatRoomModes()
     /// Règles du chat de la chaîne, à accepter avant le premier message.
     @Published private(set) var rules: [String] = []
+    /// Chat partagé (« directs en commun ») : la séance en cours et les
+    /// chaînes qui la partagent, la nôtre comprise ; nil hors séance.
+    @Published private(set) var sharedChat: SharedChatSession? = nil
+    /// Dernière lecture de la séance (salon, heure) et celle en cours.
+    private var sharedChatRoom = ""
+    private var sharedChatCheckedAt = Date.distantPast
+    private var sharedChatTask: Task<Void, Never>? = nil
     private var pingTimer: Timer?
     private var connectionTimeoutTask: Task<Void, Never>?
     private let maxMessages = 200
@@ -292,7 +299,13 @@ final class ChatService: NSObject, ObservableObject {
         for var message in batch {
             // Déjà affiché (historique rejoué, puis le même message sorti de la
             // file de synchro) : pas deux fois.
-            guard !list.prefix(300).contains(where: { $0.id == message.id }) else { continue }
+            // Chat partagé : le même message d'origine (`source-id`) non plus.
+            let source = message.sourceId
+            guard !list.prefix(300).contains(where: {
+                $0.id == message.id || (source != nil && ($0.sourceId == source || $0.id == source))
+            }) else { continue }
+            // Arrivé avant que la séance soit connue : sa chaîne d'origine.
+            if message.sourceRoomId != nil, message.sourceName == nil { fillSharedSource(&message) }
             if let purgedAt, message.timestamp <= purgedAt { continue }
             if deletedIds[message.id] != nil
                 || bannedUsers[message.userName].map({ message.timestamp <= $0 }) == true {
@@ -367,8 +380,12 @@ final class ChatService: NSObject, ObservableObject {
         // Même chaîne (reconnexion, autre compte) : les messages encore en
         // attente du délai et la modération retenue restent.
         disconnect(keepPending: channel.lowercased() == channelName)
-        // Autre chaîne : la liste des présents repart de zéro.
-        if channel.lowercased() != channelName { chatters = [:]; chatterOrder = [] }
+        // Autre chaîne : la liste des présents repart de zéro, la séance de
+        // chat partagé aussi.
+        if channel.lowercased() != channelName {
+            chatters = [:]; chatterOrder = []
+            resetSharedChat()
+        }
         channelName = channel.lowercased()
         lastToken = token
         lastLogin = login
@@ -906,14 +923,18 @@ final class ChatService: NSObject, ObservableObject {
             return Date(timeIntervalSince1970: n / 1000)
         }()
 
-        return ChatMessage(
+        // Chat partagé : message écrit dans le chat d'une autre chaîne de la
+        // séance. Ses badges sont ceux qu'il porte là-bas (`source-badges`).
+        let shared = sharedSource(irc, live: !historical)
+
+        var message = ChatMessage(
             id: irc.msgId,
             userId: irc.userId,
             userName: login,
             displayName: irc.displayName.isEmpty ? login : irc.displayName,
             color: Color.readableChat(hex: hexColor),
             // ← badges résolus via BadgeService
-            badges: await parseBadges(irc.badgesRaw, channelId: channelId),
+            badges: await parseBadges(shared.badges ?? irc.badgesRaw, channelId: shared.room ?? channelId),
             tokens: tokens,
             timestamp: sentAt,
             isAction: isAction,
@@ -926,6 +947,8 @@ final class ChatService: NSObject, ObservableObject {
             threadRootId: irc.replyThreadRootId,
             isHistorical: historical
         )
+        applySharedSource(&message, irc: irc, room: shared.room)
+        return message
     }
 
     // MARK: – USERNOTICE (abonnements, séries de visionnage, raids…)
@@ -938,7 +961,11 @@ final class ChatService: NSObject, ObservableObject {
 
     /// Message d'un USERNOTICE, partagé par le direct et l'historique.
     private func buildNotice(_ irc: IRCMessage, historical: Bool) async -> ChatMessage? {
-        let kind = irc.tags["msg-id"] ?? ""
+        // Chat partagé : l'abonnement, l'annonce… d'une autre chaîne de la
+        // séance arrive en « sharedchatnotice », son type dans `source-msg-id`.
+        var kind = irc.tags["msg-id"] ?? ""
+        if kind == "sharedchatnotice" { kind = irc.tags["source-msg-id"] ?? "" }
+        let shared = sharedSource(irc, live: !historical)
         let systemMsg = kind == "announcement" ? "" : ircUnescape(irc.tags["system-msg"] ?? "")
 
         // Message écrit par l'utilisateur (resub avec texte), optionnel.
@@ -978,7 +1005,7 @@ final class ChatService: NSObject, ObservableObject {
             userName: irc.tags["login"] ?? "",
             displayName: irc.displayName,
             color: Color.readableChat(hex: hexColor),
-            badges: await parseBadges(irc.badgesRaw, channelId: channelId),
+            badges: await parseBadges(shared.badges ?? irc.badgesRaw, channelId: shared.room ?? channelId),
             tokens: tokens,
             timestamp: sentAt,
             isAction: false,
@@ -988,6 +1015,7 @@ final class ChatService: NSObject, ObservableObject {
             systemMsg: systemMsg.isEmpty ? nil : systemMsg
         )
         message.isHistorical = historical
+        applySharedSource(&message, irc: irc, room: shared.room)
         message.noticeKind = kind.isEmpty ? nil : kind
         if kind == "raid", raiderLogin.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }), !raiderLogin.isEmpty {
             message.raider = raiderLogin
@@ -1086,6 +1114,11 @@ final class ChatService: NSObject, ObservableObject {
     // MARK: – Modes du salon et règles
     /// ROOMSTATE : complet à l'arrivée, puis seulement ce qui change.
     private func applyRoomState(_ tags: [String: String]) {
+        // Arrivée dans le salon (ROOMSTATE complet) : chat partagé en cours ?
+        // Au plus une fois par minute (reconnexions).
+        if let id = tags["room-id"], !id.isEmpty, tags["emote-only"] != nil {
+            checkSharedChat(room: id, minInterval: 60)
+        }
         // Chat ouvert sans l'id de la chaîne (Twitch n'a pas répondu à
         // l'ouverture du direct) : le salon le donne. Sans lui, ni emotes
         // BTTV, FFZ et 7TV de la chaîne, ni ses badges, jusqu'à la réouverture.
@@ -1340,8 +1373,8 @@ final class ChatService: NSObject, ObservableObject {
 
         // La liste va du plus récent au plus ancien ; on fusionne puis on retrie
         // plutôt que d'insérer un par un, l'ordre d'arrivée n'étant pas garanti.
-        let known = Set(messages.map(\.id))
-        var list = messages + older.filter { !known.contains($0.id) }
+        let known = Set(messages.map(\.id) + messages.compactMap(\.sourceId))
+        var list = messages + older.filter { !known.contains($0.id) && !known.contains($0.sourceId ?? "") }
         list.sort { $0.timestamp > $1.timestamp }
         // Fond alterné : la ligne visible la plus récente garde le sien, les
         // plus anciennes alternent à partir d'elle. L'historique étant plus
@@ -1354,5 +1387,101 @@ final class ChatService: NSObject, ObservableObject {
         messages = list
         trimIfNeeded()
         logger.success("CHAT", "Historique chargé", "\(older.count) messages")
+    }
+}
+
+// MARK: – Chat partagé (directs en commun)
+extension ChatService {
+    /// Origine d'un message du chat partagé : `room`, l'id de l'autre chaîne
+    /// (nil si le message a été écrit ici ou hors séance), et ses badges
+    /// là-bas. `live` : reçu en direct, ses tags disent aussi si une séance
+    /// commence, s'étend ou a pris fin.
+    fileprivate func sharedSource(_ irc: IRCMessage, live: Bool) -> (room: String?, badges: String?) {
+        let here = irc.tags["room-id"] ?? ""
+        let source = irc.tags["source-room-id"] ?? ""
+        if live { noteSharedChat(room: here, source: source) }
+        guard !source.isEmpty, !here.isEmpty, source != here else { return (nil, nil) }
+        return (source, irc.tags["source-badges"])
+    }
+
+    /// Id d'origine (dédoublonnage) et chaîne d'origine du message.
+    fileprivate func applySharedSource(_ message: inout ChatMessage, irc: IRCMessage, room: String?) {
+        if let id = irc.tags["source-id"], !id.isEmpty { message.sourceId = id }
+        guard let room else { return }
+        message.sourceRoomId = room
+        fillSharedSource(&message)
+    }
+
+    /// Nom et photo de la chaîne d'origine, si la séance est connue.
+    fileprivate func fillSharedSource(_ message: inout ChatMessage) {
+        guard let room = message.sourceRoomId, let channel = sharedChat?.channel(room) else { return }
+        message.sourceName = channel.displayName
+        message.sourceAvatar = channel.avatar
+    }
+
+    /// Tags d'un message reçu en direct : une séance qui commence (nos propres
+    /// messages portent alors `source-room-id`), une chaîne qui s'y ajoute, ou
+    /// plus de tag alors qu'une séance était affichée → séance relue.
+    private func noteSharedChat(room: String, source: String) {
+        guard !room.isEmpty else { return }
+        if source.isEmpty {
+            if sharedChat != nil { checkSharedChat(room: room, minInterval: 60) }
+        } else if source != room, sharedChat?.channel(source) == nil {
+            checkSharedChat(room: room, minInterval: 30)
+        } else if sharedChat == nil {
+            checkSharedChat(room: room, minInterval: 120)
+        }
+    }
+
+    /// Séance relue chez Twitch (GQL public, sans compte), pas plus souvent
+    /// que `minInterval` pour un même salon, une lecture à la fois.
+    func checkSharedChat(room: String, minInterval: TimeInterval) {
+        guard !room.isEmpty, sharedChatTask == nil else { return }
+        if room == sharedChatRoom, Date().timeIntervalSince(sharedChatCheckedAt) < minInterval { return }
+        sharedChatRoom = room
+        sharedChatCheckedAt = Date()
+        let name = channelName
+        sharedChatTask = Task { [weak self] in
+            let found = await getSharedChatSessions(channelIds: [room])
+            // Annulée (autre chaîne) : une lecture plus récente a pu partir.
+            guard let self, !Task.isCancelled else { return }
+            self.sharedChatTask = nil
+            // Autre chaîne ouverte entre-temps, ou pas de réponse : rien de sûr.
+            guard self.channelName == name, self.sharedChatRoom == room, let found else { return }
+            self.applySharedChat(found[room], room: room)
+        }
+    }
+
+    private func applySharedChat(_ session: SharedChatSession?, room: String) {
+        let before = sharedChat
+        guard session != before else { return }
+        sharedChat = session
+        guard let session else {
+            logger.info("CHAT", "Chat partagé terminé", "#\(channelName)")
+            return
+        }
+        let others = session.others(than: room)
+        logger.info("CHAT", "Chat partagé", "#\(channelName) · avec \(others.map(\.login).joined(separator: ", "))")
+        // Badges des autres chaînes (abonnés, bits…), pour leurs messages.
+        let token = lastToken
+        for channel in others where before?.channel(channel.id) == nil {
+            Task { await BadgeService.shared.loadChannel(channelId: channel.id, token: token) }
+        }
+        // Messages arrivés avant la séance : leur chaîne d'origine.
+        guard messages.contains(where: { $0.sourceRoomId != nil && $0.sourceName == nil }) else { return }
+        var list = messages
+        for i in list.indices where list[i].sourceRoomId != nil && list[i].sourceName == nil {
+            fillSharedSource(&list[i])
+        }
+        messages = list
+    }
+
+    /// Autre chaîne : rien de la séance d'avant ne vaut plus.
+    fileprivate func resetSharedChat() {
+        sharedChatTask?.cancel()
+        sharedChatTask = nil
+        sharedChatRoom = ""
+        sharedChatCheckedAt = .distantPast
+        sharedChat = nil
     }
 }
