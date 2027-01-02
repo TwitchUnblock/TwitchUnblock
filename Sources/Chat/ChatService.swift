@@ -1421,6 +1421,17 @@ final class ChatService: NSObject, ObservableObject {
         messages = list
         trimIfNeeded()
         logger.success("CHAT", "Historique chargé", "\(older.count) messages")
+        // Chat partagé : séance connue, ou emotes et badges d'une autre chaîne
+        // arrivés, pendant le chargement — ses messages rejoués les prennent ici.
+        if sharedChat != nil, older.contains(where: { $0.sourceRoomId != nil }) {
+            var shown = messages
+            for i in shown.indices where shown[i].sourceRoomId != nil && shown[i].sourceName == nil {
+                fillSharedSource(&shown[i])
+            }
+            messages = shown
+            for room in sharedAssets { await refreshSharedBadges(room: room) }
+            await refreshEmotes()
+        }
     }
 }
 
