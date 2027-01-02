@@ -239,6 +239,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.169",
+          "buildVersion": "538",
+          "date": "2027-01-02T19:38:13Z",
+          "localizedDescription": "- I made captions work with the Auto quality too, and I added your captions choice to the backup.\n- I added shared chat support: when channels share their chat, a line at the top says which ones, messages from another channel's chat show its picture, and the same message never shows twice.\n- I added \"X and Y\" on the cards of lives streaming together in a shared chat.\n- Apple TV: I added shared chat support to the chat (which channels share it, their pictures, no double messages).\n- I added Video stats to the player's ⋯ menu: resolution, frames per second, codecs, bitrate, bandwidth, buffer, latency, dropped frames and source, updated every second.\n- I added captions for lives whose channel sends closed captions: a Captions section shows up in the ⋯ menu when the app finds some, and your choice is kept.\n- Apple TV: I added Video stats and, when the live has some, Captions to the player's bar.\n- Other improvements and fixes",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-538/TwitchUnblock-Test-1.7.169.ipa",
+          "size": 5863838,
+          "commit": "9731b149dcedf6efcf08567702559610e8ef2b73"
+        },
+        {
           "version": "1.7.167",
           "buildVersion": "536",
           "date": "2027-01-02T19:17:29Z",
@@ -318,25 +327,16 @@
           "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-524/TwitchUnblock-Test-1.7.152.ipa",
           "size": 5674829,
           "commit": "d6408b9aaa63084b457ea49fc1235ff644dbdc3c"
-        },
-        {
-          "version": "1.7.151",
-          "buildVersion": "523",
-          "date": "2026-12-24T19:55:41Z",
-          "localizedDescription": "- Apple TV: you should no longer get signed out when the network drops while your session is being renewed\n- Arabic: corrected wording and terms across the app and the Apple TV app.\n- Channel Points: Highlight My Message and Send a Message in Sub-Only Mode, with the channel's price (the second only when the chat is subscriber-only)\n- Background playback set to Pause now really pauses: leaving the app no longer starts Picture-in-Picture on its own, and the video stops on the lock screen too (the PiP button still works)",
-          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-523/TwitchUnblock-Test-1.7.151.ipa",
-          "size": 5672390,
-          "commit": "699f10db4b9dd46c363d334fdb395654422d70a7"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.7.167",
-      "versionDate": "2027-01-02T19:17:29Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-536/TwitchUnblock-Test-1.7.167.ipa",
-      "size": 5830837
+      "version": "1.7.169",
+      "versionDate": "2027-01-02T19:38:13Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-538/TwitchUnblock-Test-1.7.169.ipa",
+      "size": 5863838
     }
   ],
   "news": []
