@@ -21,6 +21,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.169",
+          "buildVersion": "538",
+          "date": "2027-01-02T19:38:13Z",
+          "localizedDescription": "- I made captions work with the Auto quality too, and I added your captions choice to the backup.\n- I added shared chat support: when channels share their chat, a line at the top says which ones, messages from another channel's chat show its picture, and the same message never shows twice.\n- I added \"X and Y\" on the cards of lives streaming together in a shared chat.\n- Apple TV: I added shared chat support to the chat (which channels share it, their pictures, no double messages).\n- I added Video stats to the player's ⋯ menu: resolution, frames per second, codecs, bitrate, bandwidth, buffer, latency, dropped frames and source, updated every second.\n- I added captions for lives whose channel sends closed captions: a Captions section shows up in the ⋯ menu when the app finds some, and your choice is kept.\n- Apple TV: I added Video stats and, when the live has some, Captions to the player's bar.\n- Other improvements and fixes",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-538/TwitchUnblock-Test-1.7.169.ipa",
+          "size": 5863838,
+          "commit": "9731b149dcedf6efcf08567702559610e8ef2b73"
+        },
+        {
           "version": "1.7.167",
           "buildVersion": "536",
           "date": "2027-01-02T19:17:29Z",
@@ -280,25 +289,16 @@
           "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/test-492/TwitchUnblock-Test-1.7.122.ipa",
           "size": 5492746,
           "commit": "1aff97745bcb6a4a3cae5557fdbf7c78da2c3f7f"
-        },
-        {
-          "version": "1.7.121",
-          "buildVersion": "491",
-          "date": "2026-12-19T13:03:26Z",
-          "localizedDescription": "- Settings → About: the Arabic translator is now listed among the contributors.",
-          "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/test-491/TwitchUnblock-Test-1.7.121.ipa",
-          "size": 5487502,
-          "commit": "6d171117e33eb6868ae70f65fb2e44d03b04003a"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.7.167",
-      "versionDate": "2027-01-02T19:17:29Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-536/TwitchUnblock-Test-1.7.167.ipa",
-      "size": 5830837
+      "version": "1.7.169",
+      "versionDate": "2027-01-02T19:38:13Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/test-538/TwitchUnblock-Test-1.7.169.ipa",
+      "size": 5863838
     }
   ],
   "news": []
