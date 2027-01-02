@@ -903,7 +903,10 @@ iPhone apps.
     moderation tools** (*Activer les outils de modération*) asks Twitch for
     one more permission (see who's in the chat, ban, delete messages); later
     sign-ins ask for it again until you sign out. The app knows you moderate
-    from your badge in that chat.
+    from your badge in that chat. 🧪 A timeout of any length too (a number
+    and a unit: seconds, minutes, hours or days, from 1 s to 14 days; outside
+    that, the card says so and nothing is sent), and an optional **Reason**
+    field (500 characters at most) sent to Twitch with timeouts and bans.
   * **Username color** gives your name one of Twitch's 15 colors, on your
     Twitch account too (signed in only).
 * 🔢 **Character counter** — past 400 characters, a counter (“420/500”)

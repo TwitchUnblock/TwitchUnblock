@@ -184,6 +184,29 @@ struct ChatRoomModes: Equatable {
         f.calendar = calendar
         return f.string(from: TimeInterval(minutes * 60)) ?? "\(minutes) min"
     }
+
+    /// « 14 j », « 1 h 30 min », « 4 min 12 s » : les deux plus grandes
+    /// unités à partir de la première non nulle, comme sur le site (exclusion
+    /// au choix, temps de follow qui reste). Par composantes, sans date de
+    /// référence : un changement d'heure ne fausse pas les jours.
+    static func seconds(_ total: Int, lang: Lang) -> String {
+        let t = max(0, total)
+        let sizes = [86400, 3600, 60, 1]
+        let first = sizes.firstIndex { t >= $0 } ?? 3
+        var parts = [0, 0, 0, 0]
+        for i in first..<min(first + 2, sizes.count) {
+            parts[i] = i == 0 ? t / sizes[i] : (t / sizes[i]) % (i == 1 ? 24 : 60)
+        }
+        let f = DateComponentsFormatter()
+        f.unitsStyle = .abbreviated
+        f.allowedUnits = [.day, .hour, .minute, .second]
+        f.zeroFormattingBehavior = .dropAll
+        var calendar = Calendar.current
+        calendar.locale = Locale(identifier: lang.rawValue)
+        f.calendar = calendar
+        let text = f.string(from: DateComponents(day: parts[0], hour: parts[1], minute: parts[2], second: parts[3])) ?? ""
+        return text.isEmpty ? "\(t) s" : text
+    }
 }
 
 /// Règles du chat acceptées, par chaîne, sur cet appareil ; redemandées si

@@ -50,6 +50,27 @@ struct MessageSheet: View {
     @State private var messageRemoved = false
     @State private var modNotice: String? = nil
     @State private var modNoticeIsError = false
+    /// Raison facultative envoyée avec les exclusions et les bannissements,
+    /// et exclusion à durée libre : nombre × unité (secondes).
+    @State private var modReason = ""
+    @State private var customAmount = ""
+    @State private var customUnit = 60
+    @FocusState private var modField: ModField?
+
+    private enum ModField: Hashable { case reason, amount }
+    /// Twitch accepte une exclusion de 1 s à 14 jours.
+    private static let timeoutMax = 1_209_600
+    /// Unités de l'exclusion à durée libre, en secondes.
+    private static let timeoutUnits = [1, 60, 3600, 86400]
+
+    private func unitKey(_ seconds: Int) -> String {
+        switch seconds {
+        case 1:    return "mod_unit_s"
+        case 60:   return "mod_unit_min"
+        case 3600: return "mod_unit_h"
+        default:   return "mod_unit_d"
+        }
+    }
 
     /// Fiche ouverte depuis la liste « Dans le chat » sans message gardé de
     /// la personne : ni répondre, ni copier, ni retirer.
@@ -264,6 +285,21 @@ struct MessageSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             } else {
+                // Raison : gardée par Twitch avec l'exclusion ou le
+                // bannissement (facultative, 500 caractères au plus).
+                TextField(store.t("mod_reason_ph"), text: $modReason)
+                    .focused($modField, equals: .reason)
+                    .submitLabel(.done)
+                    .onSubmit { modField = nil }
+                    .onChange(of: modReason) { v in
+                        if v.count > 500 { modReason = String(v.prefix(500)) }
+                    }
+                    .font(.tMeta)
+                    .foregroundColor(.tText)
+                    .padding(.horizontal, TSpace.md).padding(.vertical, 9)
+                    .background(Color.tSurface).cornerRadius(TRadius.control)
+                    .overlay(RoundedRectangle(cornerRadius: TRadius.control)
+                        .stroke(modField == .reason ? Color.tPrimary : Color.tBorder, lineWidth: 1))
                 HStack(spacing: TSpace.sm) {
                     if canDeleteMessage {
                         cardButton(icon: "trash", title: store.t("mod_delete"), tint: .tDanger) { moderate(.delete) }
@@ -279,6 +315,48 @@ struct MessageSheet: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                // Exclusion à durée libre : nombre et unité (1 s à 14 jours).
+                // Le pavé numérique de l'iPhone n'a pas d'Entrée : le bouton
+                // exclut ; un clavier physique valide aussi par Entrée.
+                HStack(spacing: TSpace.sm) {
+                    TextField(store.t("mod_custom"), text: $customAmount)
+                        .keyboardType(.numberPad)
+                        .focused($modField, equals: .amount)
+                        .submitLabel(.go)
+                        .onSubmit { customTimeout() }
+                        .onChange(of: customAmount) { v in
+                            let digits = String(v.filter { $0.isASCII && $0.isNumber }.prefix(7))
+                            if digits != v { customAmount = digits }
+                        }
+                        .font(.tMeta.monospacedDigit())
+                        .foregroundColor(.tText)
+                        .padding(.horizontal, TSpace.md).padding(.vertical, 9)
+                        .frame(width: 84)
+                        .background(Color.tSurface).cornerRadius(TRadius.control)
+                        .overlay(RoundedRectangle(cornerRadius: TRadius.control)
+                            .stroke(modField == .amount ? Color.tPrimary : Color.tBorder, lineWidth: 1))
+                    Picker(store.t("mod_custom_unit"), selection: $customUnit) {
+                        ForEach(Self.timeoutUnits, id: \.self) { unit in
+                            Text(store.t(unitKey(unit))).tag(unit)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    Button(action: customTimeout) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock").font(.system(size: 13, weight: .semibold))
+                            Text(store.t("mod_timeout_btn")).font(.tMeta)
+                                .lineLimit(2).minimumScaleFactor(0.8)
+                                .multilineTextAlignment(.center)
+                        }
+                        .foregroundColor(.tText)
+                        .padding(.horizontal, TSpace.sm).padding(.vertical, 9)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.tSurface)
+                        .cornerRadius(TRadius.control)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .disabled(modBusy)
@@ -287,15 +365,23 @@ struct MessageSheet: View {
 
     private enum ModAction { case delete, timeout(Int), ban, unban }
 
-    /// « 10 min », « 1 h », « 1 j » dans la langue de l'app.
+    /// « 10 min », « 1 h », « 1 j », « 1 h 30 min » dans la langue de l'app.
     private func durationText(_ seconds: Int) -> String {
-        let f = DateComponentsFormatter()
-        f.unitsStyle = .abbreviated
-        f.allowedUnits = seconds >= 86400 ? [.day] : seconds >= 3600 ? [.hour] : [.minute]
-        var cal = Calendar.current
-        cal.locale = Locale(identifier: store.lang.rawValue)
-        f.calendar = cal
-        return f.string(from: TimeInterval(seconds)) ?? "\(seconds) s"
+        ChatRoomModes.seconds(seconds, lang: store.lang)
+    }
+
+    /// Exclusion à durée libre : hors de 1 s à 14 jours (ou champ vide),
+    /// refusée en le disant, sans rien demander à Twitch.
+    private func customTimeout() {
+        let secs = (Int(customAmount) ?? 0) * customUnit
+        guard (1...Self.timeoutMax).contains(secs) else {
+            showModNotice(store.t("mod_custom_range")
+                .replacingOccurrences(of: "{d}", with: durationText(Self.timeoutMax)), error: true)
+            modField = .amount
+            return
+        }
+        modField = nil
+        moderate(.timeout(secs))
     }
 
     /// Par Helix, au nom du compte modérateur ; le chat montre ensuite
@@ -307,6 +393,8 @@ struct MessageSheet: View {
             return
         }
         modBusy = true
+        // Raison lue au toucher : envoyée avec une exclusion ou un bannissement.
+        let reason = modReason.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { @MainActor in
             var broadcaster = chat.channelId ?? ""
             if broadcaster.isEmpty { broadcaster = await getTwitchUserId(login: chat.channelName) ?? "" }
@@ -323,12 +411,12 @@ struct MessageSheet: View {
                     done = store.t("mod_done_delete")
                 case .timeout(let s) where !target.isEmpty:
                     result = await banChatUser(broadcasterId: broadcaster, moderatorId: me, userId: target,
-                                               seconds: s, token: token)
+                                               seconds: s, reason: reason, token: token)
                     done = store.t("mod_done_timeout").replacingOccurrences(of: "{u}", with: name)
                         .replacingOccurrences(of: "{d}", with: durationText(s))
                 case .ban where !target.isEmpty:
                     result = await banChatUser(broadcasterId: broadcaster, moderatorId: me, userId: target,
-                                               seconds: nil, token: token)
+                                               seconds: nil, reason: reason, token: token)
                     done = store.t("mod_done_ban").replacingOccurrences(of: "{u}", with: name)
                 case .unban where !target.isEmpty:
                     result = await unbanChatUser(broadcasterId: broadcaster, moderatorId: me, userId: target,
@@ -340,7 +428,15 @@ struct MessageSheet: View {
             }
             modBusy = false
             if result.ok {
-                if case .delete = action { messageRemoved = true }
+                switch action {
+                case .delete:
+                    messageRemoved = true
+                case .timeout, .ban:
+                    // Partie avec la sanction : le champ se vide pour la suivante.
+                    if modReason.trimmingCharacters(in: .whitespacesAndNewlines) == reason { modReason = "" }
+                case .unban:
+                    break
+                }
                 showModNotice(done, error: false)
             } else {
                 showModNotice(store.t(result.errorKey).replacingOccurrences(of: "{m}", with: result.detail), error: true)

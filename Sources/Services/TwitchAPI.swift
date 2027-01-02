@@ -1752,11 +1752,14 @@ func getChatters(broadcasterId: String, moderatorId: String, token: String,
 }
 
 /// Exclut un moment (`seconds`, 1 s à 14 jours) ou bannit (nil) quelqu'un
-/// du chat de la chaîne.
+/// du chat de la chaîne. `reason` (facultative, 500 caractères au plus) :
+/// la raison que Twitch garde avec la sanction.
 func banChatUser(broadcasterId: String, moderatorId: String, userId: String,
-                 seconds: Int?, token: String) async -> HelixResult {
+                 seconds: Int?, reason: String = "", token: String) async -> HelixResult {
     var data: [String: Any] = ["user_id": userId]
     if let seconds { data["duration"] = seconds }
+    let why = String(reason.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
+    if !why.isEmpty { data["reason"] = why }
     let (r, _) = await helixModeration("POST", "moderation/bans?broadcaster_id=\(broadcasterId)&moderator_id=\(moderatorId)",
                                        token: token, body: ["data": data])
     if r.ok {
