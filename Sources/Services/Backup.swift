@@ -164,6 +164,8 @@ enum Backup {
             "topLang": store.topLang.map { siteTopLang($0) as Any } ?? NSNull(),
             "catLang": store.categoryLang.map { siteTopLang($0) as Any } ?? NSNull(),
             "homeList": store.homeListLayout,
+            // Tags sous les lives : dans la sauvegarde, pas dans la synchro.
+            "showTags": store.showStreamTags,
             "showRecent": store.showRecentChannels,
             // Recommandations de Twitch (pour toi, regardent aussi).
             "showRecommendations": store.showRecommendations,
@@ -216,8 +218,6 @@ enum Backup {
         let app: [String: Any] = [
             // Propres à l'app
             "ios_autoClaimChest": store.autoClaimChest,
-            // Tags sous les lives : dans la sauvegarde, pas dans la synchro.
-            "ios_showTags": store.showStreamTags,
             "ios_showPinned": store.showPinnedMessages,
             "ios_showDropsNotice": store.showDropsNotice,
             "ios_showSpecialEvents": store.showSpecialEvents,
@@ -493,7 +493,7 @@ enum Backup {
         if s["catLang"] is NSNull { store.categoryLang = nil; ok("catLang") }
         else if let t = s["catLang"] as? String, let code = appTopLang(t) { store.categoryLang = code; ok("catLang") }
         bool("homeList") { store.homeListLayout = $0 }
-        bool("ios_showTags") { store.showStreamTags = $0 }
+        bool("showTags") { store.showStreamTags = $0 }
         bool("showRecent") { store.showRecentChannels = $0 }
         bool("showRecommendations") { store.showRecommendations = $0 }
         bool("discoverRecommended") { store.discoverRecommended = $0 }
