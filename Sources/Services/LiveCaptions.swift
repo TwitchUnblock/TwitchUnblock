@@ -16,9 +16,11 @@ import AVFoundation
 //  2. Piste choisie : l'adresse emballée de la qualité (`tulive://…`) reçoit
 //     un morceau `/__tucc-CC1.m3u8` ; le chargeur des directs
 //     (LivePlaylistLoader) sert alors une liste maîtresse fabriquée qui
-//     déclare la piste et pointe vers la playlist habituelle. `attach`
-//     choisit la piste une fois l'élément prêt ; AVPlayer la dessine selon
-//     le style de sous-titres d'iOS (Réglages → Accessibilité).
+//     déclare la piste et pointe vers la playlist habituelle. « Auto », déjà
+//     une liste maîtresse, reçoit `/__tuccm-CC1.m3u8` : le chargeur la lit
+//     et y ajoute la piste (`declare`). `attach` choisit la piste une fois
+//     l'élément prêt ; AVPlayer la dessine selon le style de sous-titres
+//     d'iOS (Réglages → Accessibilité).
 //
 //  Le relais et les proxys ne réécrivent que les playlists : les segments
 //  arrivent tels quels, sous-titres compris (le sondage passe par le même
@@ -27,14 +29,18 @@ import AVFoundation
 enum LiveCaptions {
     /// Morceau de chemin ajouté à une adresse `tulive://` (voir l'en-tête).
     static let marker = "/__tucc-"
+    /// Même morceau pour une liste maîtresse (Auto) : « /__tuccm- ».
+    static let masterMarker = "/__tuccm-"
     private static let markerPattern = #"/__tucc-[A-Za-z0-9-]+\.m3u8(?=$|[?#])"#
+    private static let masterPattern = #"/__tuccm-[A-Za-z0-9-]+\.m3u8(?=$|[?#])"#
+    private static let anyPattern = #"/__tuccm?-[A-Za-z0-9-]+\.m3u8(?=$|[?#])"#
     /// Pistes possibles : les quatre canaux du CEA-608.
     static let channels = ["CC1", "CC2", "CC3", "CC4"]
 
     // MARK: Choix retenu
     /// "" : désactivés ; sinon la piste voulue (« CC1 »…), gardée d'un direct
-    /// à l'autre.
-    static let choiceKey = "captionChoice"
+    /// à l'autre. Même nom et mêmes valeurs qu'Android (sauvegarde).
+    static let choiceKey = "captions"
     static var choice: String {
         get { UserDefaults.standard.string(forKey: choiceKey) ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: choiceKey) }
@@ -51,8 +57,9 @@ enum LiveCaptions {
     /// Adresse emballée d'une qualité (`tulive://`, pas une liste maîtresse)
     /// → celle de la liste maîtresse qui déclare `track`. Telle quelle pour
     /// toute autre adresse. `language` : langue du direct (« fr »), donnée à
-    /// la piste si elle est connue.
-    static func wrap(_ link: String, track: String, language: String? = nil) -> String {
+    /// la piste si elle est connue. `master` : la qualité est elle-même une
+    /// liste maîtresse (Auto).
+    static func wrap(_ link: String, track: String, language: String? = nil, master: Bool = false) -> String {
         guard channels.contains(track), let url = URL(string: link), LivePlaylistRewriter.isWrapped(url),
               !isMarked(link) else { return link }
         let end = link.firstIndex(where: { $0 == "?" || $0 == "#" }) ?? link.endIndex
@@ -60,16 +67,16 @@ enum LiveCaptions {
         if let lang = language?.lowercased(), (2...3).contains(lang.count), lang.allSatisfy({ $0.isASCII && $0.isLetter }) {
             tag += "-" + lang
         }
-        return String(link[..<end]) + marker + tag + ".m3u8" + link[end...]
+        return String(link[..<end]) + (master ? masterMarker : marker) + tag + ".m3u8" + link[end...]
     }
 
     static func isMarked(_ link: String) -> Bool {
-        link.range(of: markerPattern, options: .regularExpression) != nil
+        link.range(of: anyPattern, options: .regularExpression) != nil
     }
 
     /// Le morceau retiré : l'adresse habituelle de la qualité.
     static func strip(_ link: String) -> String {
-        guard let r = link.range(of: markerPattern, options: .regularExpression) else { return link }
+        guard let r = link.range(of: anyPattern, options: .regularExpression) else { return link }
         var plain = link
         plain.removeSubrange(r)
         return plain
@@ -77,9 +84,45 @@ enum LiveCaptions {
 
     /// Piste déclarée par une adresse marquée (nil sinon).
     static func track(of link: String) -> String? {
-        guard let r = link.range(of: markerPattern, options: .regularExpression) else { return nil }
-        let tag = link[r].dropFirst(marker.count).dropLast(".m3u8".count)
-        return tag.split(separator: "-").first.map(String.init)
+        guard let r = link.range(of: anyPattern, options: .regularExpression) else { return nil }
+        let tag = link[r].drop(while: { $0 != "-" }).dropFirst().dropLast(".m3u8".count)
+        return tag.split(separator: "-").first.map(String.init).flatMap { channels.contains($0) ? $0 : nil }
+    }
+
+    /// Piste à ajouter à une liste maîtresse lue (Auto, `/__tuccm-`), nil sinon.
+    static func masterTrack(of url: URL) -> String? {
+        let link = url.absoluteString
+        guard link.range(of: masterPattern, options: .regularExpression) != nil else { return nil }
+        return track(of: link)
+    }
+
+    /// Liste maîtresse lue (Auto) avec la piste de sous-titres en plus :
+    /// déclarée en tête, et rattachée à chaque variante vidéo. Telle quelle
+    /// si ce n'est pas une liste maîtresse.
+    static func declare(in data: Data, track: String) -> Data {
+        let text = String(decoding: data, as: UTF8.self)
+        guard channels.contains(track), text.contains("#EXT-X-STREAM-INF") else { return data }
+        var lines = text.components(separatedBy: "\n")
+        for i in lines.indices where lines[i].hasPrefix("#EXT-X-STREAM-INF:") {
+            var line = lines[i].trimmingCharacters(in: .whitespacesAndNewlines)
+            let codecs = line.range(of: #"CODECS="[^"]*""#, options: .regularExpression).map { String(line[$0]) } ?? ""
+            // Audio seul : pas de sous-titres.
+            if !codecs.isEmpty, !line.contains("RESOLUTION="),
+               !["avc1", "avc3", "hvc1", "hev1", "av01"].contains(where: { codecs.contains($0) }) { continue }
+            if let r = line.range(of: #"CLOSED-CAPTIONS=(NONE|"[^"]*")"#, options: .regularExpression) {
+                line.replaceSubrange(r, with: "CLOSED-CAPTIONS=\"tucc\"")
+            } else {
+                line += ",CLOSED-CAPTIONS=\"tucc\""
+            }
+            lines[i] = line
+        }
+        let media = "#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID=\"tucc\",NAME=\"\(track)\",INSTREAM-ID=\"\(track)\",AUTOSELECT=YES,DEFAULT=YES"
+        if let first = lines.firstIndex(where: { $0.hasPrefix("#EXTM3U") }) {
+            lines.insert(media, at: first + 1)
+        } else {
+            lines.insert(media, at: 0)
+        }
+        return Data(lines.joined(separator: "\n").utf8)
     }
 
     /// Liste maîtresse fabriquée pour une adresse marquée (nil sinon) : la
@@ -106,8 +149,8 @@ enum LiveCaptions {
         guard let url = (item.asset as? AVURLAsset)?.url, let track = track(of: url.absoluteString) else { return }
         let obs = item.observe(\.status, options: [.initial, .new]) { item, _ in
             guard item.status == .readyToPlay else { return }
-            objc_setAssociatedObject(item, &attachKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-            Task { await select(track, in: item) }
+            objc_setAssociatedObject(item, &LiveCaptions.attachKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            Task { await LiveCaptions.select(track, in: item) }
         }
         objc_setAssociatedObject(item, &attachKey, obs, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }

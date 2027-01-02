@@ -166,6 +166,9 @@ enum Backup {
             "homeList": store.homeListLayout,
             // Tags sous les lives : dans la sauvegarde, pas dans la synchro.
             "showTags": store.showStreamTags,
+            // Sous-titres des directs ("" : désactivés, sinon « CC1 »…) : dans
+            // la sauvegarde, pas dans la synchro.
+            "captions": LiveCaptions.choice,
             "showRecent": store.showRecentChannels,
             // Recommandations de Twitch (pour toi, regardent aussi).
             "showRecommendations": store.showRecommendations,
@@ -494,6 +497,9 @@ enum Backup {
         else if let t = s["catLang"] as? String, let code = appTopLang(t) { store.categoryLang = code; ok("catLang") }
         bool("homeList") { store.homeListLayout = $0 }
         bool("showTags") { store.showStreamTags = $0 }
+        if let c = s["captions"] as? String, c.isEmpty || LiveCaptions.channels.contains(c) {
+            LiveCaptions.choice = c; ok("captions")
+        }
         bool("showRecent") { store.showRecentChannels = $0 }
         bool("showRecommendations") { store.showRecommendations = $0 }
         bool("discoverRecommended") { store.discoverRecommended = $0 }

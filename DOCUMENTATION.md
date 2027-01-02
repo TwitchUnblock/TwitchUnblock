@@ -550,11 +550,11 @@ iPhone apps.
   live opens (then checks again every 2 minutes for about 12 minutes, since
   captions only arrive when someone talks) and a **Captions** section shows
   up in the ⋯ menu: **Off** or the tracks found (CC1…). Your choice is kept
-  for the next lives. The captions follow iOS's caption style (Settings →
-  Accessibility → Subtitles & Captioning). Lives only, in the immersive
-  player, not with **Auto** quality or audio only; every source keeps them
-  (the relays only rewrite playlists). Apple TV too: **Captions** in the
-  player's bar.
+  for the next lives (and in the backup, under the same name as on Android).
+  The captions follow iOS's caption style (Settings → Accessibility →
+  Subtitles & Captioning). Lives only, in the immersive player, in every
+  quality but audio only; every source keeps them (the relays only rewrite
+  playlists). Apple TV too: **Captions** in the player's bar.
 * 🧭 **VOD chapters** — game changes marked on the progress bar; tap the current
   chapter to jump to another (the list opens on the current one).
 * 🔇 **Muted parts** — passages Twitch muted for copyrighted music show in orange

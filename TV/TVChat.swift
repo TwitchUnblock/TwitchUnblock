@@ -211,7 +211,8 @@ final class TVChatModel: ObservableObject {
             append(msg)
         case "CLEARMSG":
             // Message supprimé par la modération.
-            if let id = msg.tags["target-msg-id"] { lines.removeAll { $0.id == id } }
+            // Chat partagé : la cible peut être l'id d'origine (`source-id`).
+            if let id = msg.tags["target-msg-id"] { lines.removeAll { $0.id == id || $0.sourceId == id } }
         case "CLEARCHAT":
             // Personne bannie ou exclue : ses messages partent ; sans nom, tout le chat.
             if let user = msg.trailing?.lowercased(), !user.isEmpty { lines.removeAll { $0.login == user } }
@@ -258,7 +259,7 @@ final class TVChatModel: ObservableObject {
             if sharedChat != nil { checkShared(minInterval: 60) }
         } else if source != here, sharedChat?.channel(source) == nil {
             checkShared(minInterval: 30)
-        } else if sharedChat == nil {
+        } else {
             checkShared(minInterval: 120)
         }
     }

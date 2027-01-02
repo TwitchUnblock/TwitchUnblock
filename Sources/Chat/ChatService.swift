@@ -307,7 +307,7 @@ final class ChatService: NSObject, ObservableObject {
             // Arrivé avant que la séance soit connue : sa chaîne d'origine.
             if message.sourceRoomId != nil, message.sourceName == nil { fillSharedSource(&message) }
             if let purgedAt, message.timestamp <= purgedAt { continue }
-            if deletedIds[message.id] != nil
+            if deletedIds[message.id] != nil || message.sourceId.map({ deletedIds[$0] != nil }) == true
                 || bannedUsers[message.userName].map({ message.timestamp <= $0 }) == true {
                 guard keepDeleted else { continue }
                 message.isDeleted = true
@@ -1279,7 +1279,8 @@ final class ChatService: NSObject, ObservableObject {
 
     private func handleClearMsg(_ irc: IRCMessage) async {
         guard let targetId = irc.tags["target-msg-id"] else { return }
-        mark(where: { $0.id == targetId })
+        // Chat partagé : la cible peut être l'id d'origine (`source-id`).
+        mark(where: { $0.id == targetId || $0.sourceId == targetId })
         Self.rememberModeration(&deletedIds, targetId)
     }
 
@@ -1346,9 +1347,9 @@ final class ChatService: NSObject, ObservableObject {
             case "CLEARMSG":
                 guard let id = irc.tags["target-msg-id"] else { continue }
                 if keepDeleted {
-                    for i in older.indices where older[i].id == id { older[i].isDeleted = true }
+                    for i in older.indices where older[i].id == id || older[i].sourceId == id { older[i].isDeleted = true }
                 } else {
-                    older.removeAll { $0.id == id }
+                    older.removeAll { $0.id == id || $0.sourceId == id }
                 }
             default:
                 continue
@@ -1363,7 +1364,8 @@ final class ChatService: NSObject, ObservableObject {
         older = older.compactMap { m in
             var m = m
             if let purgedAt, m.timestamp <= purgedAt { return nil }
-            if deletedIds[m.id] != nil || bannedUsers[m.userName].map({ m.timestamp <= $0 }) == true {
+            if deletedIds[m.id] != nil || m.sourceId.map({ deletedIds[$0] != nil }) == true
+                || bannedUsers[m.userName].map({ m.timestamp <= $0 }) == true {
                 guard keepDeleted else { return nil }
                 m.isDeleted = true
             }
@@ -1421,14 +1423,15 @@ extension ChatService {
 
     /// Tags d'un message reçu en direct : une séance qui commence (nos propres
     /// messages portent alors `source-room-id`), une chaîne qui s'y ajoute, ou
-    /// plus de tag alors qu'une séance était affichée → séance relue.
+    /// plus de tag alors qu'une séance était affichée → séance relue. Pendant
+    /// une séance, relue toutes les 2 min (une chaîne a pu la quitter).
     private func noteSharedChat(room: String, source: String) {
         guard !room.isEmpty else { return }
         if source.isEmpty {
             if sharedChat != nil { checkSharedChat(room: room, minInterval: 60) }
         } else if source != room, sharedChat?.channel(source) == nil {
             checkSharedChat(room: room, minInterval: 30)
-        } else if sharedChat == nil {
+        } else {
             checkSharedChat(room: room, minInterval: 120)
         }
     }

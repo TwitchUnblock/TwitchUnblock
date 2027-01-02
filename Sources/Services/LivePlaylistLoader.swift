@@ -73,9 +73,12 @@ final class LivePlaylistLoader: NSObject, AVAssetResourceLoaderDelegate {
             loadingRequest.finishLoading()
             return true
         }
+        // Auto avec sous-titres : la liste maîtresse lue, la piste en plus.
+        let captions = LiveCaptions.masterTrack(of: url)
         let id = ObjectIdentifier(loadingRequest)
         tasks[id] = Task {
-            let data = await self.playlist(real, lowLatency: url.scheme == Self.scheme)
+            var data = await self.playlist(real, lowLatency: url.scheme == Self.scheme)
+            if let captions, let d = data { data = LiveCaptions.declare(in: d, track: captions) }
             self.queue.async {
                 self.tasks.removeValue(forKey: id)
                 guard !loadingRequest.isCancelled else { return }

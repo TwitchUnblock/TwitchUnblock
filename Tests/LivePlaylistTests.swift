@@ -162,6 +162,8 @@ enum LivePlaylistTests {
         expect(LivePlaylistRewriter.unwrap(URL(string: captioned720)!).absoluteString == relay720, "Captions master unwraps to the relay address")
         let captionedCDN = "tulive://cdn.example/v1/playlist/A.m3u8/__tucc-CC3.m3u8"
         expect(LivePlaylistRewriter.unwrap(URL(string: captionedCDN)!).absoluteString == "https://cdn.example/v1/playlist/A.m3u8", "Captions master unwraps to the CDN playlist")
+        let captionedAuto = "tulive://worker.example/api/master/__tuccm-CC1.m3u8?c=abc"
+        expect(LivePlaylistRewriter.unwrap(URL(string: captionedAuto)!).absoluteString == "https://worker.example/api/master?c=abc", "Captioned Auto master unwraps to the master")
         expect(TwitchAdPlaylist.attribute(ad + ",X-TV-TWITCH-AD-POD-FILLED-DURATION=90", "DURATION") == "4", "Duration does not match a vendor attribute suffix")
         expect(TwitchAdPlaylist(mixed.replacingOccurrences(of: "DURATION=4", with: "DURATION=999999")).breaks[0].end.timeIntervalSince(clock) == 202, "Bound malformed long ranges")
         for value in ["nan", "inf", "-3", "bad"] {

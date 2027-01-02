@@ -2088,15 +2088,15 @@ struct MainTabView: View {
     }
 
     /// Adresse lue par le lecteur immersif : celle de la qualité, ou, pour un
-    /// direct dont les sous-titres sont voulus et trouvés, la liste maîtresse
-    /// fabriquée qui les déclare (LiveCaptions). Pas pour « Auto » (déjà une
-    /// liste maîtresse) ni l'audio seul.
+    /// direct dont les sous-titres sont voulus et trouvés, celle qui les
+    /// déclare (LiveCaptions ; « Auto » : sa liste maîtresse, la piste en
+    /// plus). Pas pour l'audio seul.
     private func playLink(_ links: QualityLinks) -> String {
         let key = currentQuality(links)
         let link = links[key] ?? ""
-        guard linksAreLive, !isAutoQuality(key), !isAudioQuality(key),
+        guard linksAreLive, !isAudioQuality(key),
               let track = LiveCaptions.pick(captionTracks, choice: captionChoice) else { return link }
-        return LiveCaptions.wrap(link, track: track)
+        return LiveCaptions.wrap(link, track: track, master: isAutoQuality(key))
     }
 
     /// Qualité sondée pour les sous-titres : la vidéo la plus légère (quelques

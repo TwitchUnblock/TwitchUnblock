@@ -45,7 +45,8 @@ enum SettingsSync {
     ///  - qualityPref : qualité, selon l'écran et la connexion ;
     ///  - shareUsage : comptage anonyme, consentement donné sur chaque appareil ;
     ///  - homeList : accueil en grille ou en liste, selon la taille de l'écran ;
-    ///  - showTags : tags sous le titre des lives, choisis sur chaque appareil.
+    ///  - showTags : tags sous le titre des lives, choisis sur chaque appareil ;
+    ///  - captions : sous-titres des directs, choisis sur chaque appareil.
     /// « hiddenEmotes » : emotes masquées, codes exacts (200 au plus) ;
     /// « favoriteEmotes » : emotes favorites, codes exacts (100 au plus) ;
     /// « hideGiftSubs » : subs offerts masqués dans le chat (coupé par défaut) ;

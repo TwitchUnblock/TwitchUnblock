@@ -328,7 +328,7 @@ enum LivePlaylistRewriter {
     /// le précédent, part d'abord.
     static func unmarkPath(_ marked: String) -> String {
         var plain = marked
-        if let r = plain.range(of: #"/__tucc-[A-Za-z0-9-]+\.m3u8(?=$|[?#])"#, options: .regularExpression) {
+        if let r = plain.range(of: #"/__tuccm?-[A-Za-z0-9-]+\.m3u8(?=$|[?#])"#, options: .regularExpression) {
             plain.removeSubrange(r)
         }
         if let r = plain.range(of: #"/__tu[0-9a-f]{8}\.m3u8(?=$|[?#])"#, options: .regularExpression) {

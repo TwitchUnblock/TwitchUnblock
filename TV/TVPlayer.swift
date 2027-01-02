@@ -365,9 +365,9 @@ final class TVPlayerModel: ObservableObject {
     private func start(at seconds: Double, play: Bool = true) {
         guard var link = links[quality] else { return }
         // Sous-titres voulus et trouvés : la liste maîtresse qui les déclare.
-        if isLive, !isAudioQuality(quality), !isAutoQuality(quality),
+        if isLive, !isAudioQuality(quality),
            let track = LiveCaptions.pick(captionTracks, choice: LiveCaptions.choice) {
-            link = LiveCaptions.wrap(link, track: track)
+            link = LiveCaptions.wrap(link, track: track, master: isAutoQuality(quality))
         }
         guard let url = URL(string: link) else { return }
         refreshStats()
