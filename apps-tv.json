@@ -25,6 +25,15 @@
       },
       "versions": [
         {
+          "version": "0.1.102",
+          "buildVersion": "102",
+          "date": "2027-01-02T20:39:29Z",
+          "localizedDescription": "- I made messages from the other channels of a shared chat show their BetterTTV, FrankerFaceZ and 7TV emotes.",
+          "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-102/TwitchUnblockTV-Test-0.1.102.ipa",
+          "size": 3264570,
+          "commit": "67f5db348c07dd5133af5a7ff19cce020a337689"
+        },
+        {
           "version": "0.1.101",
           "buildVersion": "101",
           "date": "2027-01-02T19:45:10Z",
@@ -194,21 +203,12 @@
           "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/tv-test-75/TwitchUnblockTV.ipa",
           "size": 3095406,
           "commit": "cde17758cf2d7c05a41249202b4fa86ceee473c1"
-        },
-        {
-          "version": "0.1.73",
-          "buildVersion": "73",
-          "date": "2026-12-11T12:22:33Z",
-          "localizedDescription": "- Improvements and fixes",
-          "downloadURL": "https://github.com/MXFia19/TwitchUnblock/releases/download/tv-test-73/TwitchUnblockTV.ipa",
-          "size": 3095089,
-          "commit": "30010e5875eb4323d83ec0e5bb1fb3f2109c76d2"
         }
       ],
-      "version": "0.1.101",
-      "versionDate": "2027-01-02T19:45:10Z",
-      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-101/TwitchUnblockTV-Test-0.1.101.ipa",
-      "size": 3258113
+      "version": "0.1.102",
+      "versionDate": "2027-01-02T20:39:29Z",
+      "downloadURL": "https://github.com/TwitchUnblock/TwitchUnblock/releases/download/tv-test-102/TwitchUnblockTV-Test-0.1.102.ipa",
+      "size": 3264570
     }
   ]
 }
