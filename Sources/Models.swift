@@ -120,6 +120,10 @@ struct VodMarkers {
     var broadcastStart: Date? = nil
     /// Durée de la VOD au moment de la lecture (secondes, 0 si inconnue).
     var length: Double = 0
+    /// Titre de la VOD chez Twitch et pseudo de sa chaîne (titres du moment,
+    /// MainTabView) ; nil si Twitch ne les a pas donnés.
+    var title: String? = nil
+    var ownerLogin: String? = nil
 }
 
 /// Clip du fil Découvrir : un clip populaire d'une chaîne du top.

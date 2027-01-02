@@ -3759,7 +3759,7 @@ func getClip(slug: String) async -> ClipPlayback? {
 func getVodMarkers(vodId: String) async -> VodMarkers {
     let q = """
     query($id: ID!) { video(id: $id) {
-      createdAt broadcastType lengthSeconds
+      createdAt broadcastType lengthSeconds title owner { login }
       moments(first: 50, momentRequestType: VIDEO_CHAPTER_MARKERS) {
         edges { node { positionMilliseconds durationMilliseconds description } }
       }
@@ -3806,5 +3806,54 @@ func getVodMarkers(vodId: String) async -> VodMarkers {
     }
     if (v["broadcastType"] as? String)?.uppercased() == "ARCHIVE" { out.broadcastStart = out.createdAt }
     out.length = num(v["lengthSeconds"]) ?? 0
+    if let t = v["title"] as? String, !t.isEmpty { out.title = t }
+    if let l = (v["owner"] as? [String: Any])?["login"] as? String, !l.isEmpty { out.ownerLogin = l.lowercased() }
     return out
+}
+
+// MARK: – Titre du moment d'une VOD
+/// Titre noté par le Worker pendant un live, et son heure.
+struct VodTitleMark: Equatable {
+    let at: Date
+    let title: String
+}
+
+/// Twitch ne garde que le dernier titre d'un live : le Worker note chaque
+/// nouveau titre depuis le 2 janvier 2027, 00:00 UTC. Une archive commencée
+/// avant n'a rien à demander.
+let kVodTitlesSince = Date(timeIntervalSince1970: 1_798_848_000)
+
+/// Titres notés par le Worker pendant le live de `login` (minuscules), de
+/// `from` à `to`, dans l'ordre ; vide si rien. Même Worker et même secours
+/// que les autres appels de lecture (workerJSON) ; route absente (404,
+/// Worker pas encore à jour) ou erreur : vide, rien ne change.
+func getVodTitles(login: String, from: Date, to: Date) async -> [VodTitleMark] {
+    let l = login.lowercased()
+    guard !l.isEmpty, l.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else { return [] }
+    let fromMs = Int64((from.timeIntervalSince1970 * 1000).rounded(.down))
+    let toMs = Int64((to.timeIntervalSince1970 * 1000).rounded(.up))
+    guard let json = await workerJSON("/api/vod-titles?login=\(l)&from=\(fromMs)&to=\(toMs)"),
+          let list = json["titles"] as? [[String: Any]] else { return [] }
+    return list.compactMap { x -> VodTitleMark? in
+        guard let ms = (x["at"] as? NSNumber)?.doubleValue, ms.isFinite,
+              let title = x["title"] as? String, !title.isEmpty else { return nil }
+        return VodTitleMark(at: Date(timeIntervalSince1970: ms / 1000), title: title)
+    }.sorted { $0.at < $1.at }
+}
+
+/// Titre du live à l'instant `time` (s) de sa VOD commencée à `start` : le
+/// dernier noté avant ; avant le premier, ce premier s'il a été noté dans
+/// les 10 premières minutes (le Worker regarde toutes les 2 à 4 minutes) ;
+/// nil sinon (titre d'origine de la VOD).
+func vodTitleAt(_ titles: [VodTitleMark], start: Date, time: Double) -> String? {
+    let at = start.addingTimeInterval(max(0, time.isFinite ? time : 0))
+    var current: String? = nil
+    for mark in titles {
+        if mark.at > at { break }
+        current = mark.title
+    }
+    if current == nil, let first = titles.first, first.at.timeIntervalSince(start) <= 600 {
+        current = first.title
+    }
+    return current
 }

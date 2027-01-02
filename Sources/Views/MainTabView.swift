@@ -215,6 +215,11 @@ struct MainTabView: View {
     /// réelle dans la barre, « Aller à une heure »).
     @State private var vodStartedAt: Date? = nil
     @State private var vodLength: Double = 0
+    /// Titres notés par le Worker pendant le live de la VOD en cours, et son
+    /// titre d'origine : le titre affiché suit l'instant lu (voir
+    /// followVodTitles). Vides : rien à changer.
+    @State private var vodTitles: [VodTitleMark] = []
+    @State private var vodTitleBase = ""
     @State private var showGotoTime = false
     /// Vitesse du clip en cours : un clip part toujours à 1×, et celle qu'on
     /// y choisit n'est pas retenue pour les VODs.
@@ -1738,6 +1743,7 @@ struct MainTabView: View {
                     // Tenu à 5 s près ; la progression, elle, est gardée.
                     if UIApplication.shared.applicationState != .background || abs(time - vodPlaybackTime) >= 5 {
                         vodPlaybackTime = time
+                        updateVodMomentTitle(time)
                     }
                     if let id = resumeId { store.setVodProgress(id, time: time) }
                 },
@@ -1809,7 +1815,7 @@ struct MainTabView: View {
                 // Imposée (bord d'un enregistrement, AirPlay) : pour cette
                 // lecture seulement, comme dans le lecteur immersif.
                 onSpeedForced: { setForcedSpeed($0) },
-                onTime: { vodPlaybackTime = $0 },
+                onTime: { vodPlaybackTime = $0; updateVodMomentTitle($0) },
                 onLatency: { updateLatency($0) },
                 onBehind: { updateBehind($0) },
                 onPlaying: { playerPlaying = $0 },
@@ -2738,6 +2744,40 @@ struct MainTabView: View {
         }
     }
 
+    /// Titre du moment pendant une VOD : Twitch ne garde que le dernier titre
+    /// d'un live, le Worker note les autres. Pour une archive commencée
+    /// depuis qu'il les note, une seule demande par VOD ouverte, du début à
+    /// la fin de la VOD ; rien à changer si tous les titres notés sont celui
+    /// de la VOD (ou si le Worker ne répond pas).
+    private func followVodTitles(id: String, title: String?, streamer: String?, markers: VodMarkers, gen: Int) {
+        guard let start = markers.broadcastStart, start >= kVodTitlesSince, markers.length > 0 else { return }
+        let login = markers.ownerLogin ?? streamer?.lowercased() ?? ""
+        guard !login.isEmpty else { return }
+        let base = (title?.isEmpty == false ? title : nil) ?? markers.title ?? "VOD \(id)"
+        let end = start.addingTimeInterval(markers.length)
+        Task {
+            let titles = await getVodTitles(login: login, from: start, to: end)
+            guard !titles.isEmpty, titles.contains(where: { $0.title != base }) else { return }
+            await MainActor.run {
+                guard gen == loadGeneration else { return }
+                vodTitleBase = base
+                vodTitles = titles
+                logger.info("LECTEUR", "VOD : titres du moment notés", "\(titles.count)")
+                updateVodMomentTitle(vodPlaybackTime)
+            }
+        }
+    }
+
+    /// Titre affiché pendant la VOD : celui du live à l'instant lu (le
+    /// dernier noté avant ; le premier s'il l'a été dans les 10 premières
+    /// minutes), sinon le titre d'origine.
+    private func updateVodMomentTitle(_ time: Double) {
+        guard !vodTitles.isEmpty, let start = vodStartedAt,
+              case .vod(_, _, _, _)? = playerMode else { return }
+        let title = vodTitleAt(vodTitles, start: start, time: time) ?? vodTitleBase
+        if title != statusTitle { statusTitle = title }
+    }
+
     /// `soft` : on reste sur la même chaîne (direct ↔ enregistrement). Le
     /// lecteur en place continue de jouer pendant que la nouvelle source se
     /// résout, au lieu d'être démonté et remplacé par un écran d'attente.
@@ -2855,6 +2895,7 @@ struct MainTabView: View {
         let gen = loadGeneration
         clipVodId = nil; clipOffset = 0; clipSpeed = 1; clipChannel = nil
         vodStartedAt = nil; vodLength = 0
+        vodTitles = []; vodTitleBase = ""
         vodChapters = []
         vodMuted = []
         vodUnmuted = 0
@@ -2930,6 +2971,7 @@ struct MainTabView: View {
                         statusTitle     = title ?? "VOD \(id)"
                         loading         = false
                         switchingSource = false
+                        followVodTitles(id: id, title: title, streamer: streamer, markers: markers, gen: gen)
                     }
                     probeSilence(links: data.links, gen: gen)
                 }
@@ -3105,6 +3147,8 @@ struct MainTabView: View {
             clipChannel        = nil
             vodStartedAt       = nil
             vodLength          = 0
+            vodTitles          = []
+            vodTitleBase       = ""
             clipOffset         = 0
             clipSpeed          = 1
             liveGame           = ""

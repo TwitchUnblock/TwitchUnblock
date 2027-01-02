@@ -140,6 +140,13 @@ iPhone apps.
   was streamed shows next to the timer and on the scrub bubble (“1:02:03 ·
   10:15 PM”), and ⋯ → **Go to a time of day** jumps straight to it (with the
   day too when the stream ran past midnight).
+* 🧪 🏷️ **Title of the moment in VODs** — Twitch only keeps a live's last
+  title. My server notes each new one (since January 2, 2027, for channels
+  someone gets live notifications for), and on a stream archive the player
+  shows the title the live had at the moment you're watching; before the
+  first one noted, the VOD's own title (or that first one, if it was noted in
+  the first 10 minutes). Nothing changes when the server has nothing, or
+  only the VOD's title.
 * ✂️ **Clips: full VOD and download** — ⋯ → **Watch in the VOD** opens the
   original VOD at the moment you're watching in the clip; ⋯ → **Download the
   clip** saves the MP4 in the quality being played, through iOS's share sheet
